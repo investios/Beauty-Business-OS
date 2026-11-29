@@ -61,7 +61,7 @@ const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) process
   await p.locator('.chat-form input[type="text"]').nth(1).fill("+353 87 123 4567");
   await p.locator('.chat-form input[type="checkbox"]').check();
   await p.getByRole("button", { name: "Подтвердить запись" }).click();
-  await p.waitForSelector("text=Записано. Ваша личная ссылка");
+  await p.waitForSelector("text=Записано:");
   ok(true, "chat booking confirmed only after server OK");
   await say("После процедуры сильная реакция кожи и зуд");
   txt = (await p.locator(".bubble.bot").allInnerTexts()).slice(-4).join(" ");

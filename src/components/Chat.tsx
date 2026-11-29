@@ -7,7 +7,7 @@ type Dict = Record<Key, string>;
 type Slot = { startUtc: string; label: string; serviceId: string; actionId?: string };
 type Pending = { id: string; kind: "cancel" | "reschedule"; summary: string };
 const CONF = { ru: ["Подтверждаю", "Не нужно"], en: ["Confirm", "No, keep it"], uk: ["Підтверджую", "Не потрібно"] } as const;
-type Msg = { id: number; role: "bot" | "me" | "sys"; text: string; slots?: Slot[]; human?: boolean; rid?: string; anim?: boolean; articles?: { slug: string; title: string; href: string }[]; pending?: Pending };
+type Msg = { id: number; role: "bot" | "me" | "sys"; text: string; slots?: Slot[]; human?: boolean; rid?: string; anim?: boolean; articles?: { slug: string; title: string; href: string }[]; pending?: Pending; link?: { href: string; label: string } };
 
 const STORE = "mk-chat-v1";
 const KEEP_MS = 30 * 60 * 1000;
@@ -36,7 +36,7 @@ export default function Chat({ locale, d }: { locale: "en" | "ru" | "uk"; d: Dic
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState<Slot | null>(null);
-  const [form, setForm] = useState({ name: "", contact: "", consent: false });
+  const [form, setForm] = useState({ name: "", contact: "", consent: false, marketing: false });
   const idRef = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
   const keyRef = useRef(newKey());
@@ -179,12 +179,12 @@ export default function Chat({ locale, d }: { locale: "en" | "ru" | "uk"; d: Dic
     try {
       const r = await fetch(api("bookings"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         serviceId: pick.serviceId, startsAtUtc: pick.startUtc, idempotencyKey: keyRef.current,
-        client: { name: form.name, contact: form.contact, locale }, consentService: form.consent, source: { ...captureSource(), channel: "ai-chat", ...(convId ? { conversation: convId } : {}) },
+        client: { name: form.name, contact: form.contact, locale }, consentService: form.consent, consentMarketing: form.marketing, source: { ...captureSource(), channel: "ai-chat", ...(convId ? { conversation: convId } : {}) },
       }) });
       const j = await r.json();
       // «Записано» показываем только после подтверждения сервером
       if (r.ok && j.status === "confirmed") {
-        add({ role: "sys", text: `${d.chatBooked} ${location.origin}/${locale}/manage/${j.appointmentId}?token=${j.manageToken}` });
+        add({ role: "sys", text: `${d.chatBooked} ${pick.label}.${form.contact.includes("@") ? " " + d.chatBookedMail : ""}`, link: { href: `/${locale}/manage/${j.appointmentId}?token=${j.manageToken}`, label: d.manageLink } });
         setPick(null); keyRef.current = newKey();
       } else if (j?.error?.code === "slot_taken" || j?.error?.code === "slot_unavailable") {
         add({ role: "sys", text: d.errTaken }); setPick(null); keyRef.current = newKey();
@@ -210,7 +210,7 @@ export default function Chat({ locale, d }: { locale: "en" | "ru" | "uk"; d: Dic
       <div className="chat-log" ref={logRef} role="log" aria-live="polite">
         {msgs.map((m) => (
           <div key={m.id} style={{ display: "contents" }}>
-            <div className={`bubble ${m.role === "me" ? "me" : m.role === "bot" ? "bot" : "sys"}`}>{m.anim ? <Typed text={m.text} /> : m.text}</div>
+            <div className={`bubble ${m.role === "me" ? "me" : m.role === "bot" ? "bot" : "sys"}`}>{m.anim ? <Typed text={m.text} /> : m.text}{m.link && <><br /><a href={m.link.href}>{m.link.label}</a></>}</div>
             {m.articles && m.articles.length > 0 && (
               <div className="chat-slots">
                 {m.articles.map((a) => <a key={a.slug} className="btn btn-secondary btn-sm" href={a.href}>{a.title}</a>)}
@@ -236,6 +236,7 @@ export default function Chat({ locale, d }: { locale: "en" | "ru" | "uk"; d: Dic
             <input type="text" required placeholder={d.name} aria-label={d.name} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <input type="text" required placeholder={d.contact} aria-label={d.contact} autoComplete="email" inputMode="email" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
             <label className="check"><input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /><span>{d.consentService}</span></label>
+            <label className="check"><input type="checkbox" checked={form.marketing} onChange={(e) => setForm({ ...form, marketing: e.target.checked })} /><span>{d.consentMarketing}</span></label>
             <div className="row" style={{ marginTop: 0 }}>
               <button className="btn btn-primary btn-sm" disabled={busy || !form.consent} type="submit">{busy ? d.saving : d.confirmBtn}</button>
               <button className="btn btn-secondary btn-sm" type="button" onClick={() => setPick(null)}>{d.back}</button>

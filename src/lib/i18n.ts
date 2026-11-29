@@ -87,7 +87,8 @@ const dict = {
   chatClose: { en: "Close", ru: "Закрыть", uk: "Закрити" },
   chatError: { en: "The assistant is unavailable right now. You can still book a time directly", ru: "Ассистент сейчас недоступен. Записаться на время можно напрямую", uk: "Асистент зараз недоступний. Записатися на час можна напряму" },
   chatHuman: { en: "Passed to the specialist", ru: "Передано мастеру", uk: "Передано майстру" },
-  chatBooked: { en: "Booked. Your personal link:", ru: "Записано. Ваша личная ссылка:", uk: "Записано. Ваше особисте посилання:" },
+  chatBooked: { en: "Booked:", ru: "Записано:", uk: "Записано:" },
+  chatBookedMail: { en: "We will send a confirmation to your email shortly.", ru: "Подтверждение придёт на вашу почту в ближайшие минуты.", uk: "Підтвердження прийде на вашу пошту найближчими хвилинами." },
   chatBookFail: { en: "I could not confirm this booking, so nothing is booked", ru: "Подтвердить запись не удалось, поэтому ничего не забронировано", uk: "Підтвердити запис не вдалося, тому нічого не заброньовано" },
   // manage
   manageTitle: { en: "Your booking", ru: "Ваша запись", uk: "Ваш запис" },
