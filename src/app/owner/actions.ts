@@ -431,3 +431,12 @@ export async function setInboxStatus(fd: FormData) {
   await markInbox(db, tenantId, id, status as "new" | "read" | "handled");
   revalidatePath("/owner/mail");
 }
+
+export async function resetClientDataAction(fd: FormData) {
+  const { tenantId, db } = await guard();
+  if (String(fd.get("confirm") ?? "").trim().toUpperCase() !== "ОЧИСТИТЬ") redirect("/owner/settings?m=reset_bad#reset");
+  const { resetClientData } = await import("@/lib/reset-data");
+  await resetClientData(db, tenantId, "owner");
+  revalidatePath("/owner", "layout");
+  redirect("/owner/settings?m=reset#reset");
+}

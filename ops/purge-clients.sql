@@ -1,0 +1,32 @@
+-- Разовая очистка тестовых данных клиентов во ВСЕХ салонах (запускается по изменению ops/purge-run.txt).
+-- Остаются услуги, мастер, расписание, правила, знания, настройки. Порядок: сначала зависимые таблицы.
+DELETE FROM messages;
+DELETE FROM appointment_terms;
+DELETE FROM ai_pending_actions;
+DELETE FROM conversation_state;
+DELETE FROM handoffs;
+DELETE FROM lifecycle_messages;
+DELETE FROM message_events;
+DELETE FROM message_decision;
+DELETE FROM notifications;
+DELETE FROM complaints;
+DELETE FROM reviews;
+DELETE FROM conversations;
+DELETE FROM appointments;
+DELETE FROM client_notes;
+DELETE FROM client_state;
+DELETE FROM client_status_history;
+DELETE FROM consents;
+DELETE FROM loyalty_ledger;
+DELETE FROM referrals;
+DELETE FROM referral_codes;
+DELETE FROM vip_requests;
+DELETE FROM vip_status;
+DELETE FROM waitlist;
+DELETE FROM clients;
+DELETE FROM inbound_emails;
+DELETE FROM suppressions;
+DELETE FROM jobs;
+DELETE FROM daily_briefs;
+DELETE FROM consultant_eval;
+DELETE FROM webhook_events;

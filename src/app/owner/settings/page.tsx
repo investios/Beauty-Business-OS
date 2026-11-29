@@ -3,7 +3,8 @@ import { getDb, rows } from "@/lib/db";
 import { POLICY_DEFS, POLICY_KEYS, getPolicies, policyHistory } from "@/lib/policies";
 import { savePolicies, setBufferAll, saveTenantProfile } from "../actions";
 import { getServiceRebook } from "@/lib/service-rebook";
-import { saveServiceRebookAction } from "../actions";
+import { saveServiceRebookAction, resetClientDataAction } from "../actions";
+import { countClientData } from "@/lib/reset-data";
 import { getProfile, TONES } from "@/lib/tenant-profile";
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const pol = await getPolicies(db, t.id);
         const prof = await getProfile(db, t.id);
         const hist = await policyHistory(db, t.id, 20);
+        const cd = await countClientData(db, t.id);
         const svcs = await rows<{ id: string; title_i18n: Record<string, string> | string }>(db, "SELECT id,title_i18n FROM services WHERE tenant_id=?1 AND active=1 ORDER BY title_i18n", [t.id]);
         const perSvc = await getServiceRebook(db, t.id);
         const bufs = await rows<{ buffer_min: number; n: number }>(db, "SELECT buffer_min, COUNT(*) AS n FROM services WHERE tenant_id=?1 AND active=1 GROUP BY buffer_min", [t.id]);
@@ -83,6 +85,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <form action={setBufferAll} className="row">
               <input type="hidden" name="min" value="30" />
               <button className="btn btn-secondary" type="submit">Поставить 30 минут для всех услуг</button>
+            </form>
+          </section>
+          <section className="panel" id="reset" style={{ borderColor: "#b3261e" }}>
+            <h2>Очистка тестовых данных</h2>
+            <p className="hint" style={{ marginTop: 0 }}>Сейчас в системе: клиентов {cd.clients}, записей {cd.appointments}, диалогов с консультантом {cd.conversations}, писем {cd.emails}.</p>
+            <p>Кнопка стирает <b>всё, что создали клиенты</b>: карточки, записи, согласия, диалоги с консультантом, передачи мастеру, письма и статусы доставки, бонусы, отзывы, жалобы, списки отписавшихся и очередь задач. <b>Остаются:</b> услуги, расписание, правила, знания ИИ, библиотека, настройки и почта салона. Отменить это нельзя.</p>
+            {sp.m === "reset" && <p className="msg-ok" role="status">Готово: тестовые данные стёрты.</p>}
+            {sp.m === "reset_bad" && <p className="msg-error" role="alert">Слово введено неверно, ничего не удалено.</p>}
+            <form action={resetClientDataAction} className="sched-set">
+              <label className="field"><span>Для подтверждения напишите слово ОЧИСТИТЬ</span><input name="confirm" autoComplete="off" required /></label>
+              <div className="row"><button className="btn btn-secondary" type="submit">Стереть все тестовые данные</button></div>
             </form>
           </section>
           <section className="panel">
