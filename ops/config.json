@@ -9,6 +9,6 @@
     "webhookPath": "/api/v1/webhooks/resend",
     "events": ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed", "email.received"]
   },
-  "testAllowlist": [],
+  "testAllowlist": ["investios777@gmail.com"],
   "mail": { "from": "hello@mail.investios.dev", "inbound": "inbox@mail.investios.dev" }
 }
