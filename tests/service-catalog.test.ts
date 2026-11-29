@@ -35,3 +35,12 @@ describe("каталог услуг мастера", () => {
     expect(s.price_from_cents).toBeNull();
   });
 });
+
+describe("бесплатная услуга", () => {
+  it("сохраняется как цена 0 и видна в записи", async () => {
+    const c = await setup();
+    expect(await saveService(c.db, c.tenantId, { ...base, title: { ru: "Бесплатная консультация", en: "", uk: "" }, price_mode: "free", price_eur: "" })).toBe("ok");
+    const s = (await listServices(c.db, c.tenantId)).find((x) => x.title_i18n.ru === "Бесплатная консультация")!;
+    expect(s.price_from_cents).toBe(0); expect(s.price_mode).toBe("fixed");
+  });
+});

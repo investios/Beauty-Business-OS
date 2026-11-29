@@ -19,12 +19,13 @@ function Form({ s }: { s?: ServiceRow }) {
       <label className="field"><span>Опис (українська)</span><textarea name="desc_uk" rows={2} defaultValue={s && s.desc_i18n.uk !== s.desc_i18n.ru ? s.desc_i18n.uk : ""} maxLength={400} lang="uk" /></label>
       <label className="field"><span>Длительность (минут)</span><input name="duration" type="number" min={15} max={600} step={5} inputMode="numeric" defaultValue={s?.duration_min ?? 60} required /></label>
       <label className="field"><span>Как показывать цену</span>
-        <select name="price_mode" defaultValue={s?.price_mode === "range" ? "from" : s?.price_mode ?? "unconfirmed"}>
+        <select name="price_mode" defaultValue={s?.price_mode === "fixed" && s.price_from_cents === 0 ? "free" : s?.price_mode === "range" ? "from" : s?.price_mode ?? "unconfirmed"}>
           <option value="unconfirmed">Цена не показывается (обсуждается лично)</option>
           <option value="from">«от» указанной суммы</option>
           <option value="fixed">Точная цена</option>
+          <option value="free">Бесплатно</option>
         </select></label>
-      <label className="field"><span>Цена, €</span><input name="price" inputMode="decimal" defaultValue={eur(s?.price_from_cents ?? null)} placeholder="например 80" /></label>
+      <label className="field"><span>Цена, € (для «от» и «точная цена»)</span><input name="price" inputMode="decimal" defaultValue={eur(s?.price_from_cents ?? null)} placeholder="например 80" /></label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={s ? s.active : true} /> <span>Услуга доступна для записи</span></label>
       <div className="row"><button className="btn btn-primary" type="submit">{s ? "Сохранить" : "Добавить услугу"}</button></div>
     </form>
@@ -46,7 +47,7 @@ export default async function Services({ searchParams }: { searchParams: Promise
             <section><h2>Ваши услуги</h2>
               <div className="list">{list.map((s) => (
                 <details key={s.id}>
-                  <summary>{s.title_i18n.ru} · {s.duration_min} мин{s.price_from_cents != null && s.price_mode !== "unconfirmed" ? ` · ${s.price_mode === "from" ? "от " : ""}${s.price_from_cents / 100} €` : ""}{s.active ? "" : " · скрыта"}{s.is_placeholder ? " · пример" : ""}</summary>
+                  <summary>{s.title_i18n.ru} · {s.duration_min} мин{s.price_from_cents != null && s.price_mode !== "unconfirmed" ? ` · ${s.price_from_cents === 0 ? "бесплатно" : `${s.price_mode === "from" ? "от " : ""}${s.price_from_cents / 100} €`}` : ""}{s.active ? "" : " · скрыта"}{s.is_placeholder ? " · пример" : ""}</summary>
                   <div style={{ padding: "0 16px 16px" }}><Form s={s} /></div>
                 </details>))}</div>
             </section>

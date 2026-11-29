@@ -145,6 +145,7 @@ const T = {
   eduDraft: { en: "(the article is awaiting the specialist's approval)", ru: "(статья на утверждении у мастера)", uk: "(стаття на затвердженні в майстра)" },
   eduRead: { en: "Read more in the knowledge library:", ru: "Подробнее в библиотеке знаний:", uk: "Детальніше в бібліотеці знань:" },
   eduConsult: { en: "For personal advice, a consultation is best. If there is pain, inflammation, patches or sudden heavy shedding, please see a doctor.", ru: "Для индивидуальных рекомендаций лучше записаться на консультацию. При боли, воспалении, очагах или внезапном сильном выпадении обратитесь к врачу.", uk: "Для індивідуальних рекомендацій краще записатися на консультацію. За болю, запалення, осередків або раптового сильного випадіння зверніться до лікаря." },
+  free: { en: "free", ru: "бесплатно", uk: "безкоштовно" },
   priceFrom: { en: "from", ru: "от", uk: "від" },
   priceConfirmed: { en: "Confirmed prices:", ru: "Подтверждённые цены:", uk: "Підтверджені ціни:" },
 };
@@ -242,7 +243,7 @@ export async function handleMessage(db: Db, p: { tenantId: string; conversationI
       // Цены только из таблицы услуг; неподтверждённые не называем
       const confirmed = (await listServices(db, p.tenantId)).filter((s) => s.price_mode !== "unconfirmed" && s.price_from_cents != null);
       if (confirmed.length) {
-        parts.push(T.priceConfirmed[locale] + " " + confirmed.map((s) => `${s.title_i18n[locale]}: ${s.price_mode === "from" ? T.priceFrom[locale] + " " : ""}€${(s.price_from_cents! / 100).toFixed(0)}`).join("; "));
+        parts.push(T.priceConfirmed[locale] + " " + confirmed.map((s) => `${s.title_i18n[locale]}: ${s.price_from_cents === 0 ? T.free[locale] : (s.price_mode === "from" ? T.priceFrom[locale] + " " : "") + "€" + (s.price_from_cents! / 100).toFixed(0)}`).join("; "));
         tools.push({ tool: "getServices", ok: true, detail: `${confirmed.length} confirmed prices` });
       }
     }
