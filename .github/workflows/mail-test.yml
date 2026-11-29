@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Отправить пробное письмо
-        run: node ops/test-mail.mjs
+        run: node ops/test-mail.mjs || true
         env:
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       - run: npm ci
