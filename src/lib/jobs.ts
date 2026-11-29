@@ -3,6 +3,7 @@ import { buildBrief, saveBrief } from "./brief";
 import { refreshClientStatuses } from "./client-model";
 import { runLifecycle } from "./lifecycle";
 import { runLoyalty } from "./loyalty";
+import { runOwnerAlerts } from "./owner-alerts";
 import { localParts } from "./tz";
 import { getPolicies } from "./policies";
 
@@ -34,7 +35,7 @@ export async function planJobs(db: Db, tenantId: string, nowMs: number): Promise
 }
 
 async function handle(db: Db, tenantId: string, kind: JobKind, nowMs: number): Promise<unknown> {
-  if (kind === "lifecycle") { const r = await runLifecycle(db, tenantId, { nowMs, send: true }); return r; }
+  if (kind === "lifecycle") { const r = await runLifecycle(db, tenantId, { nowMs, send: true }); const alerts = await runOwnerAlerts(db, tenantId, nowMs).catch(() => null); return { ...r, alerts }; }
   if (kind === "client_status") return refreshClientStatuses(db, tenantId, new Date(nowMs));
   if (kind === "loyalty") return runLoyalty(db, tenantId, nowMs);
   if (kind === "evening_brief") { const b = await buildBrief(db, tenantId, nowMs); await saveBrief(db, tenantId, b); return { day: b.day, visits: b.visits.length }; }

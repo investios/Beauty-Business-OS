@@ -1,10 +1,11 @@
 import OwnerShell from "@/components/OwnerShell";
 import { getDb, rows } from "@/lib/db";
 import { POLICY_DEFS, POLICY_KEYS, getPolicies, policyHistory } from "@/lib/policies";
-import { savePolicies, setBufferAll, saveTenantProfile, toggleTestMode } from "../actions";
+import { savePolicies, setBufferAll, saveTenantProfile, toggleTestMode, saveOwnerEmail } from "../actions";
 import { getServiceRebook } from "@/lib/service-rebook";
 import { saveServiceRebookAction, resetClientDataAction } from "../actions";
 import { countClientData } from "@/lib/reset-data";
+import { getOwnerEmail } from "@/lib/owner-alerts";
 import { getProfile, TONES } from "@/lib/tenant-profile";
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const pol = await getPolicies(db, t.id);
         const prof = await getProfile(db, t.id);
         const hist = await policyHistory(db, t.id, 20);
+        const ownerEmail = await getOwnerEmail(db, t.id);
         const cd = await countClientData(db, t.id);
         const svcs = await rows<{ id: string; title_i18n: Record<string, string> | string }>(db, "SELECT id,title_i18n FROM services WHERE tenant_id=?1 AND active=1 ORDER BY title_i18n", [t.id]);
         const perSvc = await getServiceRebook(db, t.id);
@@ -28,6 +30,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           sp.m === "saved" ? [true, Number(sp.n) ? `Сохранено изменений: ${sp.n}. Действует для новых записей; уже созданные сохраняют условия, на которые клиент согласился.` : "Изменений нет."]
           : sp.m === "testmode_on" ? [true, `Ускоренный режим включён. Ожидающие письма пересчитаны по новым срокам (${sp.n ?? 0}). Письма проверяются каждые 5 минут.`]
           : sp.m === "testmode_off" ? [true, `Ускоренный режим выключен: вернулись обычные сроки. Ожидающие тестовые письма сняты (${sp.n ?? 0}).`]
+          : sp.m === "owner_email" ? [true, "Адрес для уведомлений сохранён."]
+          : sp.m === "owner_email_bad" ? [false, "Не удалось сохранить: проверьте адрес."]
           : sp.m === "buffer" ? [true, `Пауза между клиентами: ${sp.n} мин для всех услуг.`]
           : sp.m === "profile" ? [true, "Профиль сохранён. Тексты ассистента и сценариев теперь используют это имя."]
           : sp.m === "profile_bad" ? [false, "Укажите имя мастера."]
@@ -44,6 +48,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <form action={toggleTestMode} className="row">
               <input type="hidden" name="on" value={pol.values.test_mode ? "0" : "1"} />
               <button className={`btn ${pol.values.test_mode ? "btn-primary" : ""}`} type="submit" disabled={!pol.persisted}>{pol.values.test_mode ? "Выключить и вернуть обычные сроки" : "Включить ускоренный режим"}</button>
+            </form>
+          </section>
+          <section className="panel">
+            <h2>Уведомления вам на почту</h2>
+            <p className="hint">Письмо придёт, когда клиент записался, когда визит закончился и его пора отметить состоявшимся, когда клиент ответил на письмо или оставил отзыв. Пустое поле выключает уведомления.</p>
+            <form action={saveOwnerEmail} className="sched-set">
+              <label className="field"><span>Ваш адрес для уведомлений</span><input type="email" name="email" defaultValue={ownerEmail ?? ""} placeholder="name@gmail.com" autoComplete="email" /></label>
+              <div className="row"><button className="btn btn-primary" type="submit">Сохранить адрес</button></div>
             </form>
           </section>
           <section className="panel">

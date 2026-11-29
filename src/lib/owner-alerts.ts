@@ -1,0 +1,75 @@
+import { nowIso, one, rows, type Db } from "./db";
+import { getTransportFor } from "./transport";
+import { SITE_URL } from "./seo";
+import { formatLocal } from "./tz";
+
+/** Письма мастеру на личную почту: новая запись, визит закончился (пора отметить), ответ клиента, новый отзыв.
+ *  Каждое событие уходит один раз (журнал owner_alert_log). Ничего не отправляется, пока адрес не указан в «Настройках». */
+export async function getOwnerEmail(db: Db, tenantId: string): Promise<string | null> {
+  try { return (await one<{ email: string | null }>(db, "SELECT email FROM owner_notify WHERE tenant_id=?1", [tenantId]))?.email ?? null; } catch { return null; }
+}
+export async function setOwnerEmail(db: Db, tenantId: string, email: string): Promise<boolean> {
+  const e = email.trim().toLowerCase();
+  if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return false;
+  await db.run("INSERT INTO owner_notify(tenant_id,email,updated_at) VALUES (?1,?2,?3) ON CONFLICT(tenant_id) DO UPDATE SET email=?2,updated_at=?3", [tenantId, e || null, nowIso()]);
+  return true;
+}
+
+type Alert = { key: string; kind: string; subject: string; body: string };
+const clip = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Promise<Alert[]> {
+  const out: Alert[] = [];
+  const since = new Date(nowMs - 3 * 86400000).toISOString(), now = new Date(nowMs).toISOString();
+  const seen = async (key: string) => !!(await one(db, "SELECT 1 x FROM owner_alert_log WHERE tenant_id=?1 AND alert_key=?2", [tenantId, key]));
+  const link = (p: string) => `${SITE_URL}${p}`;
+  const appts = await rows<{ id: string; status: string; start_at: string; end_at: string; created_at: string; name: string; contact: string; title: string | Record<string, string> }>(db,
+    `SELECT a.id,a.status,a.start_at,a.end_at,a.created_at,c.name,c.contact,s.title_i18n title FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id
+     WHERE a.tenant_id=?1 AND a.created_at>?2 ORDER BY a.created_at LIMIT 100`, [tenantId, since]);
+  const svc = (t: string | Record<string, string>) => { try { const o = typeof t === "string" ? JSON.parse(t) : t; return o.ru ?? o.en ?? ""; } catch { return ""; } };
+  for (const a of appts) {
+    if (a.status === "held") continue;
+    const k = `appt_new:${a.id}`;
+    if (!(await seen(k))) out.push({ key: k, kind: "appt_new", subject: `Новая запись: ${a.name}, ${formatLocal(new Date(a.start_at).getTime(), "ru")}`,
+      body: `Клиент записался.\n\nКлиент: ${a.name} (${a.contact})\nУслуга: ${svc(a.title)}\nКогда: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nКарточка записи: ${link(`/owner/appointments/${a.id}`)}` });
+  }
+  const ended = await rows<{ id: string; start_at: string; name: string; title: string | Record<string, string> }>(db,
+    `SELECT a.id,a.start_at,c.name,s.title_i18n title FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id
+     WHERE a.tenant_id=?1 AND a.status='confirmed' AND a.end_at<=?2 AND a.end_at>?3 ORDER BY a.end_at LIMIT 100`, [tenantId, now, since]);
+  for (const a of ended) {
+    const k = `appt_done:${a.id}`;
+    if (!(await seen(k))) out.push({ key: k, kind: "appt_done", subject: `Визит закончился: отметьте, как прошёл (${a.name})`,
+      body: `Время визита прошло. Отметьте его состоявшимся, и клиенту пойдёт цепочка писем (как ощущения, отзыв, повторная запись, ссылка для друзей).\n\nКлиент: ${a.name}\nУслуга: ${svc(a.title)}\nБыла запись: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nОтметить: ${link(`/owner/appointments/${a.id}`)}` });
+  }
+  const inb = await rows<{ id: string; from_addr: string; subject: string | null; body_text: string | null }>(db,
+    "SELECT id,from_addr,subject,body_text FROM inbound_emails WHERE tenant_id=?1 AND received_at>?2 ORDER BY received_at LIMIT 50", [tenantId, since]).catch(() => []);
+  for (const m of inb) {
+    const k = `inbound:${m.id}`;
+    if (!(await seen(k))) out.push({ key: k, kind: "inbound", subject: `Ответ клиента: ${clip(m.subject, 80) || "(без темы)"}`,
+      body: `Пришло письмо.\n\nОт: ${m.from_addr}\nТема: ${clip(m.subject, 120)}\n\n${clip(m.body_text, 600) || "(текст письма недоступен, откройте в CRM)"}\n\nВсе письма: ${link("/owner/mail")}` });
+  }
+  const rev = await rows<{ id: string; rating: number; body: string; name: string }>(db,
+    "SELECT r.id,r.rating,r.body,c.name FROM reviews r JOIN clients c ON c.id=r.client_id WHERE r.tenant_id=?1 AND r.source='email' AND r.created_at>?2 ORDER BY r.created_at LIMIT 50", [tenantId, since]).catch(() => []);
+  for (const r of rev) {
+    const k = `review:${r.id}`;
+    if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв письмом.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОтзывы клиента в его карточке: ${link("/owner/clients")}` });
+  }
+  return out;
+}
+
+/** Отправляет накопившиеся уведомления (не больше 20 за запуск). Отмеченное в журнале повторно не уходит. */
+export async function runOwnerAlerts(db: Db, tenantId: string, nowMs = Date.now()): Promise<{ sent: number; simulated: number; failed: number; skipped: boolean }> {
+  const res = { sent: 0, simulated: 0, failed: 0, skipped: false };
+  const to = await getOwnerEmail(db, tenantId);
+  if (!to) return { ...res, skipped: true };
+  let alerts: Alert[];
+  try { alerts = await collectAlerts(db, tenantId, nowMs); } catch { return { ...res, skipped: true }; }
+  const tf = await getTransportFor(db, tenantId, to);
+  for (const a of alerts.slice(0, 20)) {
+    const r = await tf.transport.send({ tenantId, to, subject: a.subject, body: a.body, kind: "owner_alert", idempotencyKey: `owner:${a.key}`, from: tf.from, replyTo: tf.replyTo });
+    if (r.status === "failed") { res.failed++; continue; } // не записываем в журнал: повторим на следующем запуске
+    if (r.status === "sent") res.sent++; else res.simulated++;
+    await db.run("INSERT OR IGNORE INTO owner_alert_log(alert_key,tenant_id,kind,status,created_at) VALUES (?1,?2,?3,?4,?5)", [a.key, tenantId, a.kind, r.status, nowIso()]);
+  }
+  return res;
+}

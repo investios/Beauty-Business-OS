@@ -279,6 +279,15 @@ export async function toggleTestMode(fd: FormData) {
   redirect(`/owner/settings?m=${on ? "testmode_on" : "testmode_off"}&n=${r.requeued}`);
 }
 
+/** Куда слать уведомления мастеру (новая запись, визит закончился, ответ клиента, отзыв) */
+export async function saveOwnerEmail(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const { setOwnerEmail } = await import("@/lib/owner-alerts");
+  const ok = await setOwnerEmail(db, tenantId, String(fd.get("email") ?? "")).catch(() => false);
+  revalidatePath("/owner/settings");
+  redirect(`/owner/settings?m=${ok ? "owner_email" : "owner_email_bad"}`);
+}
+
 /** Пауза между клиентами 30 минут для всех услуг (по ТЗ v2.0) */
 export async function setBufferAll(fd: FormData) {
   const { tenantId, db } = await guard();
