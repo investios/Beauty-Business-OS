@@ -422,3 +422,12 @@ export async function saveServiceAction(fd: FormData) {
   revalidatePath("/owner/services"); revalidatePath("/");
   redirect(`/owner/services?m=${r}`);
 }
+
+export async function setInboxStatus(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const id = String(fd.get("id") ?? ""), status = String(fd.get("status") ?? "");
+  if (!/^[0-9a-f-]{36}$/.test(id) || !["new", "read", "handled"].includes(status)) return;
+  const { markInbox } = await import("@/lib/mail-center");
+  await markInbox(db, tenantId, id, status as "new" | "read" | "handled");
+  revalidatePath("/owner/mail");
+}

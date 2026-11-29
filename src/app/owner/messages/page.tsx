@@ -80,12 +80,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
             <form action={resetLifecycleSimulation}><button className="btn btn-secondary btn-sm" type="submit">Сбросить результаты пробных прогонов</button></form>
           </section>
 
-          <section className="panel">
-            <h2>Входящие письма</h2>
-            {inbox.length === 0 ? <p className="hint">Входящих писем пока нет.</p> : (
-              <ul className="plain">{inbox.map((m) => <li key={m.id}><b>{m.subject || "(без темы)"}</b> · {m.from_addr} · {fmt(m.received_at)}{m.body_text ? <><br /><span className="hint">{m.body_text.slice(0, 300)}</span></> : null}</li>)}</ul>
-            )}
-          </section>
+          <p className="hint">Входящие и исходящие письма теперь в отдельном разделе <a href="/owner/mail">Почта</a>.</p>
 
           <section className="panel">
             <h2>Ждут своего срока</h2>
