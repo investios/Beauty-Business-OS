@@ -58,7 +58,13 @@ if (RS) {
 // 3. Секреты приложения
 async function setSecret(name, text) { if (DRY) return; await cf("PUT", `/accounts/${ACC}/workers/scripts/${cfg.worker}/secrets`, { name, text, type: "secret_text" }); }
 import { randomBytes } from "node:crypto";
-await step("Секрет CRON_SECRET (запуск по расписанию)", async () => { if (DRY) return "будет записан"; await setSecret("CRON_SECRET", randomBytes(32).toString("hex")); return "записан"; });
+await step("Секрет CRON_SECRET (приложение и будильник)", async () => {
+  if (DRY) return "будет записан";
+  const v = randomBytes(32).toString("hex");
+  await setSecret("CRON_SECRET", v);
+  await cf("PUT", `/accounts/${ACC}/workers/scripts/${cfg.worker}-cron/secrets`, { name: "CRON_SECRET", text: v, type: "secret_text" });
+  return "записан в оба";
+});
 if (webhookSecret) await step("Секрет RESEND_WEBHOOK_SECRET", async () => { await setSecret("RESEND_WEBHOOK_SECRET", webhookSecret); return "записан"; });
 if (cfg.openToConsentedClients) await step("Пилотный режим: письма всем, кто записался сам и дал согласие", async () => { await setSecret("OUTBOUND_ALLOW_CONSENTED", "true"); return "включён"; });
 if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
@@ -66,14 +72,4 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
   await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
-// 4. Расписание запуска (раз в 15 минут): проверяем и при необходимости ставим
-await step("Расписание запуска рассылок", async () => {
-  const base = `/accounts/${ACC}/workers/scripts/${cfg.worker}`;
-  const cur = await cf("GET", base + "/schedules");
-  const have = (cur?.schedules ?? []).map((x) => x.cron);
-  if (have.includes("*/15 * * * *")) return "уже стоит: " + have.join(", ");
-  if (DRY) return "будет установлено";
-  await cf("PUT", base + "/schedules", [{ cron: "*/15 * * * *" }]);
-  return "установлено";
-});
 process.exit(failed ? 1 : 0);

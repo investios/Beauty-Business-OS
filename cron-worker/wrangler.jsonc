@@ -1,0 +1,8 @@
+{
+  "name": "beauty-business-os-cron",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": { "TICK_URL": "https://beauty-business-os.investios.workers.dev/api/v1/cron/tick" },
+  "observability": { "enabled": true }
+}

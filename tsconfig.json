@@ -35,7 +35,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["worker-entry.ts", 
-    "node_modules"
+  "exclude": ["cron-worker", "node_modules"
   ]
 }
