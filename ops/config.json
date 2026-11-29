@@ -1,0 +1,14 @@
+{
+  "worker": "beauty-business-os",
+  "siteUrl": "https://beauty-business-os.investios.workers.dev",
+  "dns": [
+    { "zone": "investios.dev", "type": "MX", "name": "mail.investios.dev", "content": "receive-euw1.forge.rmta.net", "priority": 10 }
+  ],
+  "resend": {
+    "domain": "mail.investios.dev",
+    "webhookPath": "/api/v1/webhooks/resend",
+    "events": ["email.sent", "email.delivered", "email.bounced", "email.complained", "email.failed", "email.received"]
+  },
+  "testAllowlist": [],
+  "mail": { "from": "hello@mail.investios.dev", "inbound": "inbox@mail.investios.dev" }
+}
