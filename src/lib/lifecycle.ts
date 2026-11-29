@@ -1,6 +1,6 @@
 import { getServiceRebook, rebookDays } from "@/lib/service-rebook";
 import { nowIso, one, rows, uuid, auditStmt, type Db } from "./db";
-import { getTransport, liveSendRequested } from "./transport";
+import { MockTransport, getTransportFor, liveSendRequested, type MessageTransport } from "./transport";
 import { SITE_URL } from "./seo";
 import { IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "./lifecycle-templates";
 import { isSuppressed } from "./suppression";
@@ -89,10 +89,14 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     if (inQuietHours(o.nowMs)) { res.waiting++; continue; } // подождёт утра
     const loc = c.appt_locale || c.preferred_locale || "en";
     const base = { name: c.name, salon: c.salon, service: c.title_i18n?.[loc] ?? c.title_i18n?.en ?? "", when: formatLocal(startMs(c.start_at), loc) };
-    // Только имитация: транспорт один, MockTransport, он ничего не отправляет. Флаги окружения живую отправку не включают.
-    const m = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK });
-    await getTransport().send({ tenantId, to: c.contact, subject: m.subject, body: m.body, kind: j.kind, idempotencyKey: j.id });
-    await finish("not_configured", "simulated", { locale: loc, subject: m.subject, body: m.body, ...(liveSendRequested() ? { reason: "live_send_locked" } : {}) });
+    // Живая отправка только через getTransportFor (несколько замков и тестовый список), иначе имитация
+    const preview = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK });
+    const tf = o.send ? await getTransportFor(db, tenantId, c.contact) : { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined };
+    const real = tf.transport.name === "resend" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}` }) : preview;
+    const out = await tf.transport.send({ tenantId, to: c.contact, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo });
+    if (out.status === "sent") { await recordDelivery(db, tenantId, j.id, "sent", out.providerId); await finish("sent", "sent", { locale: loc, subject: preview.subject, body: preview.body }); }
+    else if (out.status === "failed") { await recordDelivery(db, tenantId, j.id, "failed", out.error); await finish("failed", "failed", { locale: loc, error: out.error ?? "delivery_failed" }); }
+    else await finish("not_configured", "simulated", { locale: loc, subject: preview.subject, body: preview.body, ...(o.send && liveSendRequested() && out.blockedBy ? { reason: out.blockedBy } : {}) });
   }
   await db.batch([auditStmt(tenantId, "owner", "lifecycle.run", o.send ? "send" : "simulation", { jobs: jobs.length, ...res })]);
   return res;

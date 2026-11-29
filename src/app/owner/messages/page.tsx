@@ -3,6 +3,7 @@ import { getDb, rows } from "@/lib/db";
 import { KIND_LABEL, IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "@/lib/lifecycle-templates";
 import { QUIET_FROM_H, QUIET_TO_H } from "@/lib/lifecycle";
 import { localParts } from "@/lib/tz";
+import { getOutbound, liveSendRequested } from "@/lib/transport";
 import { resetLifecycleSimulation, runLifecycleSimulation } from "../actions";
 export const dynamic = "force-dynamic";
 
@@ -37,10 +38,16 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         const msg = sp.m === "ran"
           ? [true, `Прогон выполнен: новых задач ${sp.p}, текстов сформировано ${sp.s}, пропущено ${sp.k}, ждут утра ${sp.w}. Никому ничего не отправлено.`] as [boolean, string]
           : sp.m ? MSG[sp.m] : undefined;
+        const ob = await getOutbound(db, t.id);
+        const liveOn = liveSendRequested() && !!ob?.email_live;
+        const inbox = await rows<{ id: string; from_addr: string; subject: string | null; body_text: string | null; received_at: string }>(db,
+          "SELECT id,from_addr,subject,body_text,received_at FROM inbound_emails WHERE tenant_id=?1 ORDER BY received_at DESC LIMIT 20", [t.id]).catch(() => []);
         const sample = { name: "Анна", salon: t.name, service: "Предварительная консультация", when: "вт, 17 нояб., 11:00", manageUrl: PREVIEW_LINK };
         return (<>
           <h1>Сообщения клиентам</h1>
-          <p className="msg-ok" role="note"><b>Пробный режим: SIMULATED, NOT_SENT.</b> Отправка наружу заблокирована в самом коде, переменные окружения её не включают. Письма не отправляются: система только формирует тексты и показывает, кому, что и когда она отправила бы. Отправку включим в конце, вместе с подключением почты и утверждением текстов Милой.</p>
+          {liveOn
+            ? <p className="msg-ok" role="note"><b>Почта подключена в тестовом режиме.</b> Письма уходят только на разрешённые тестовые адреса. Остальным клиентам ничего не отправляется: текст формируется и записывается как имитация.</p>
+            : <p className="msg-ok" role="note"><b>Пробный режим: SIMULATED, NOT_SENT.</b> Отправка наружу выключена. Письма не отправляются: система формирует тексты и показывает, кому, что и когда она отправила бы.</p>}
           {msg && <p className={msg[0] ? "msg-ok" : "msg-error"} role="status">{msg[1]}</p>}
           {!ready && (
             <section className="panel warnbox">
@@ -71,6 +78,13 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
               </div>
             </form>
             <form action={resetLifecycleSimulation}><button className="btn btn-secondary btn-sm" type="submit">Сбросить результаты пробных прогонов</button></form>
+          </section>
+
+          <section className="panel">
+            <h2>Входящие письма</h2>
+            {inbox.length === 0 ? <p className="hint">Входящих писем пока нет.</p> : (
+              <ul className="plain">{inbox.map((m) => <li key={m.id}><b>{m.subject || "(без темы)"}</b> · {m.from_addr} · {fmt(m.received_at)}{m.body_text ? <><br /><span className="hint">{m.body_text.slice(0, 300)}</span></> : null}</li>)}</ul>
+            )}
           </section>
 
           <section className="panel">

@@ -4,7 +4,8 @@ import { getDb } from "@/lib/db";
 import { compute } from "@/lib/consulting";
 import { accessLog, aiUsage, complaintRows, jobsSummary, listTenants, logAccess, serviceStats, tenantSettings, transcripts } from "@/lib/platform";
 import { formatLocal } from "@/lib/tz";
-import { runConsultantEval } from "./actions";
+import { runConsultantEval, saveOutboundAction } from "./actions";
+import { getOutbound, liveSendRequested } from "@/lib/transport";
 import { EVAL_BATCH, EVAL_CASES, evalResults } from "@/lib/consultant-eval";
 import PlatformLogout from "./Logout";
 export const dynamic = "force-dynamic";
@@ -147,9 +148,28 @@ async function Ai({ db, id, days }: P) {
 }
 
 async function Settings({ db, id }: P) {
-  const [s, j] = await Promise.all([tenantSettings(db, id), jobsSummary(db, id)]);
+  const [s, j, ob] = await Promise.all([tenantSettings(db, id), jobsSummary(db, id), getOutbound(db, id)]);
+  const lock = (ok: boolean, l: string) => <li>{ok ? "✓" : "✗"} {l}</li>;
   return (
     <>
+      <section className="panel"><h2>Почта (Resend)</h2>
+        <p className="hint">Письма реальным клиентам уходят только когда открыты все замки. Пока хоть один закрыт, письма не отправляются, а только записываются как «имитация».</p>
+        <ul className="plain">
+          {lock(liveSendRequested(), "Общий флаг OUTBOUND_LIVE_ENABLED=true")}
+          {lock(!!process.env.RESEND_API_KEY, "Ключ RESEND_API_KEY задан")}
+          {lock(!!process.env.RESEND_WEBHOOK_SECRET, "Секрет вебхука RESEND_WEBHOOK_SECRET задан")}
+          {lock(!!process.env.OUTBOUND_TEST_ALLOWLIST, "Список тестовых адресов OUTBOUND_TEST_ALLOWLIST задан (письма только на них)")}
+          {lock(!!ob?.email_live, "Для этого салона почта включена ниже")}
+        </ul>
+        <form action={saveOutboundAction} style={{ display: "grid", gap: 10, maxWidth: 460 }}>
+          <input type="hidden" name="t" value={id} />
+          <div className="field"><label htmlFor="fa">Адрес отправителя</label><input id="fa" name="from_address" type="email" defaultValue={ob?.from_address ?? ""} placeholder="hello@mail.investios.dev" /></div>
+          <div className="field"><label htmlFor="rt">Ответы клиентов приходят на</label><input id="rt" name="reply_to" type="email" defaultValue={ob?.reply_to ?? ""} /></div>
+          <div className="field"><label htmlFor="ia">Адрес приёма входящих</label><input id="ia" name="inbound_address" type="email" defaultValue={ob?.inbound_address ?? ""} placeholder="inbox@mail.investios.dev" /></div>
+          <label style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" name="email_live" defaultChecked={!!ob?.email_live} /> Включить почту для этого салона</label>
+          <button className="btn btn-primary" type="submit">Сохранить</button>
+        </form>
+      </section>
       <section className="panel"><h2>Правила бизнеса</h2><ul className="plain">{s.map((x) => <li key={x.key}>{x.label}: <b>{x.value}</b>{x.isDefault ? " (по умолчанию)" : " (изменено)"}</li>)}</ul></section>
       <section className="panel"><h2>Фоновые задачи</h2>{j.length === 0 ? <p>Задач пока не было.</p> : <ul className="plain">{j.map((x, i) => <li key={i}>{x.kind}: {x.status} — {x.n}</li>)}</ul>}</section>
     </>
