@@ -16,6 +16,6 @@ export function planReminders(start: Date, now: Date, pol: Policies): { kind: Re
   if (pol.remind_evening_before) { const at = localAt(s, -1, 19); if (at) out.push({ kind: "reminder_24h", at }); }
   if (pol.remind_two_days && s - now.getTime() >= pol.remind_two_days_min_ahead_days * 86400000) out.push({ kind: "reminder_2d", at: new Date(s - 48 * 3600000) });
   if (pol.remind_morning) { const at = localAt(s, 0, 9); if (at && at.getTime() < s) out.push({ kind: "reminder_morning", at }); }
-  if (pol.remind_one_hour) out.push({ kind: "reminder_1h", at: new Date(s - 3600000) });
+  if (pol.remind_one_hour || pol.test_mode) out.push({ kind: "reminder_1h", at: new Date(s - 3600000) });
   return out.filter((r) => r.at.getTime() > now.getTime());
 }

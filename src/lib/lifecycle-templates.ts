@@ -1,13 +1,13 @@
 import type { Loc } from "./i18n";
 
-export type MsgKind = "booking_confirmation" | "reminder_24h" | "reminder_2d" | "reminder_morning" | "reminder_1h" | "followup" | "rebook";
+export type MsgKind = "booking_confirmation" | "reminder_24h" | "reminder_2d" | "reminder_morning" | "reminder_1h" | "followup" | "rebook" | "review_request" | "referral_invite";
 export const KIND_LABEL: Record<MsgKind, string> = {
-  booking_confirmation: "Подтверждение записи", reminder_24h: "Напоминание вечером накануне", reminder_2d: "Напоминание за 2 дня", reminder_morning: "Напоминание утром в день визита", reminder_1h: "Напоминание за час", followup: "Как прошёл визит", rebook: "Приглашение на повторный визит",
+  booking_confirmation: "Подтверждение записи", reminder_24h: "Напоминание вечером накануне", reminder_2d: "Напоминание за 2 дня", reminder_morning: "Напоминание утром в день визита", reminder_1h: "Напоминание за час", followup: "Как прошёл визит", review_request: "Просьба об отзыве", referral_invite: "Личная ссылка для друзей", rebook: "Приглашение на повторный визит",
 };
 /** Служебные сообщения нужны для самой записи; рекламные требуют отдельного согласия на маркетинг */
-export const IS_MARKETING: Record<MsgKind, boolean> = { booking_confirmation: false, reminder_24h: false, reminder_2d: false, reminder_morning: false, reminder_1h: false, followup: false, rebook: true };
+export const IS_MARKETING: Record<MsgKind, boolean> = { booking_confirmation: false, reminder_24h: false, reminder_2d: false, reminder_morning: false, reminder_1h: false, followup: false, rebook: true, review_request: false, referral_invite: true };
 
-export type Vars = { name: string; salon: string; service: string; when: string; manageUrl: string };
+export type Vars = { name: string; salon: string; service: string; when: string; manageUrl: string; refUrl?: string };
 type T = { subject: string; body: string };
 // ВАЖНО: тексты черновые, ждут утверждения Милы. Без цен, обещаний результата и медицинских утверждений.
 const T_: Record<MsgKind, Record<Loc, T>> = {
@@ -45,6 +45,16 @@ const T_: Record<MsgKind, Record<Loc, T>> = {
     ru: { subject: "Когда удобно прийти снова?", body: "Здравствуйте, {name}!\n\nПрошло несколько недель с вашего визита. Если захотите записаться снова, выберите удобное время на сайте.\n\nНе хотите получать такие письма? Ответьте «стоп», и мы перестанем их присылать.\n\n{salon}" },
     en: { subject: "When would you like to come again?", body: "Hello {name},\n\nIt has been a few weeks since your visit. If you would like to book again, choose a convenient time on our website.\n\nDon't want these emails? Reply “stop” and we will stop sending them.\n\n{salon}" },
     uk: { subject: "Коли зручно прийти знову?", body: "Вітаємо, {name}!\n\nМинуло кілька тижнів від вашого візиту. Якщо захочете записатися знову, оберіть зручний час на сайті.\n\nНе хочете отримувати такі листи? Дайте відповідь «стоп», і ми перестанемо їх надсилати.\n\n{salon}" },
+  },
+  review_request: {
+    ru: { subject: "Как вам визит? Оцените от 1 до 5", body: "Здравствуйте, {name}!\n\nСпасибо, что были у нас: «{service}». Ответьте на это письмо оценкой от 1 до 5 и парой слов о том, как всё прошло. Это займёт минуту.\n\nЕсли что-то пошло не так, напишите прямо: письмо прочитает мастер лично.\n\n{salon}" },
+    en: { subject: "How was your visit? Rate it 1 to 5", body: "Hello {name},\n\nThank you for visiting us: “{service}”. Just reply to this email with a rating from 1 to 5 and a few words about how it went. It takes a minute.\n\nIf anything went wrong, please say so plainly: your master reads these personally.\n\n{salon}" },
+    uk: { subject: "Як вам візит? Оцініть від 1 до 5", body: "Вітаємо, {name}!\n\nДякуємо, що були у нас: «{service}». Дайте відповідь на цей лист оцінкою від 1 до 5 і кількома словами про те, як усе минуло. Це займе хвилину.\n\nЯкщо щось пішло не так, напишіть прямо: лист прочитає майстер особисто.\n\n{salon}" },
+  },
+  referral_invite: {
+    ru: { subject: "Ваша личная ссылка для друзей", body: "Здравствуйте, {name}!\n\nЕсли захотите порекомендовать нас подруге или другу, вот ваша личная ссылка: {refUrl}\n\nКогда друг придёт на первый визит по этой ссылке, вы оба получите приветственный бонус. Размер бонуса подскажет мастер.\n\nНе хотите получать такие письма? Ответьте «стоп».\n\n{salon}" },
+    en: { subject: "Your personal link for friends", body: "Hello {name},\n\nIf you would like to recommend us to a friend, here is your personal link: {refUrl}\n\nWhen your friend comes for a first visit through this link, you both receive a welcome bonus. Your master can tell you the amount.\n\nDon't want these emails? Reply “stop”.\n\n{salon}" },
+    uk: { subject: "Ваше особисте посилання для друзів", body: "Вітаємо, {name}!\n\nЯкщо захочете порекомендувати нас подрузі чи другові, ось ваше особисте посилання: {refUrl}\n\nКоли друг прийде на перший візит за цим посиланням, ви обоє отримаєте вітальний бонус. Розмір бонусу підкаже майстер.\n\nНе хочете отримувати такі листи? Дайте відповідь «стоп».\n\n{salon}" },
   },
 };
 export const PREVIEW_LINK = "[ссылка для управления записью]";

@@ -7,7 +7,7 @@ import { getOutbound, liveSendRequested } from "@/lib/transport";
 import { resetLifecycleSimulation, runLifecycleSimulation } from "../actions";
 export const dynamic = "force-dynamic";
 
-const KINDS: MsgKind[] = ["booking_confirmation", "reminder_24h", "reminder_2d", "reminder_morning", "reminder_1h", "followup", "rebook"];
+const KINDS: MsgKind[] = ["booking_confirmation", "reminder_24h", "reminder_2d", "reminder_morning", "reminder_1h", "followup", "rebook", "review_request", "referral_invite"];
 const REASON: Record<string, string> = {
   appointment_not_active: "запись отменена или не подтверждена", appointment_missing: "запись не найдена", visit_already_started: "визит уже начался",
   contact_not_email: "у клиента не e-mail (только телефон)", no_service_consent: "нет согласия на обработку данных для записи", no_marketing_consent: "нет согласия на рекламные сообщения",

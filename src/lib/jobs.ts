@@ -24,10 +24,11 @@ async function enqueue(db: Db, tenantId: string, kind: JobKind, runKey: string, 
 export async function planJobs(db: Db, tenantId: string, nowMs: number): Promise<number> {
   const p = localParts(nowMs), day = `${p.y}-${z2(p.mo)}-${z2(p.d)}`, at = new Date(nowMs).toISOString();
   let n = 0;
-  if (await enqueue(db, tenantId, "lifecycle", `lifecycle:${tenantId}:${Math.floor(nowMs / (15 * 60000))}`, at)) n++;
+  const pv = (await getPolicies(db, tenantId)).values, win = (pv.test_mode ? 5 : 15) * 60000; // в тестовом режиме письма проверяются каждые 5 минут
+  if (await enqueue(db, tenantId, "lifecycle", `lifecycle:${tenantId}:${Math.floor(nowMs / win)}`, at)) n++;
   if (await enqueue(db, tenantId, "client_status", `client_status:${tenantId}:${day}`, at)) n++;
   if (await enqueue(db, tenantId, "loyalty", `loyalty:${tenantId}:${Math.floor(nowMs / 3600000)}`, at)) n++;
-  const briefHour = (await getPolicies(db, tenantId)).values.brief_hour;
+  const briefHour = pv.brief_hour;
   if (p.h >= briefHour && (await enqueue(db, tenantId, "evening_brief", `evening_brief:${tenantId}:${day}`, at))) n++;
   return n;
 }

@@ -2,11 +2,12 @@ import { auditStmt, nowIso, one, rows, uuid, type Db } from "@/lib/db";
 
 /** Реестр правил бизнеса. Значения по умолчанию взяты из ТЗ v2.0; мастер меняет их в «Настройках». */
 export type PolicyKey =
-  | "cancel_limit_hours" | "remind_evening_before" | "remind_two_days" | "remind_two_days_min_ahead_days" | "remind_morning" | "remind_one_hour"
+  | "test_mode" | "cancel_limit_hours" | "remind_evening_before" | "remind_two_days" | "remind_two_days_min_ahead_days" | "remind_morning" | "remind_one_hour"
   | "followup_after_hours" | "rebook_after_days" | "master_busy" | "brief_hour"
   | "loyalty_visit_bonus_cents" | "referral_reward_cents" | "referral_friend_cents" | "vip_reserve_pct" | "vip_release_hours";
 type Def = { label: string; hint: string; kind: "int" | "bool"; def: number; min?: number; max?: number; unit?: string };
 export const POLICY_DEFS: Record<PolicyKey, Def> = {
+  test_mode: { label: "Ускоренный тестовый режим", hint: "Сжимает сроки до минут для проверки всей цепочки за один день. Выключите после теста: вернутся обычные сроки", kind: "bool", def: 0 },
   cancel_limit_hours: { label: "Отмена и перенос клиентом не позже, чем за", hint: "Ближе этого срока ИИ и ссылка не отменяют запись сами, а передают вопрос мастеру", kind: "int", def: 12, min: 0, max: 168, unit: "ч" },
   remind_evening_before: { label: "Напоминание вечером накануне визита", hint: "Уходит в 19:00 по Дублину за день до записи", kind: "bool", def: 1 },
   remind_two_days: { label: "Напоминание за 2 дня при ранней записи", hint: "Только если запись создана заранее (см. следующий пункт)", kind: "bool", def: 1 },
@@ -64,4 +65,14 @@ export async function setPolicy(db: Db, tenantId: string, key: PolicyKey, raw: u
 export async function policyHistory(db: Db, tenantId: string, limit = 30) {
   try { return await rows<{ key: string; value: string; version: number; changed_by: string; created_at: string }>(db, "SELECT key,value,version,changed_by,created_at FROM policy_versions WHERE tenant_id=?1 ORDER BY created_at DESC, version DESC LIMIT ?2", [tenantId, limit]); }
   catch { return []; }
+}
+
+/** Переключатель ускоренного тестового режима. При любом переключении очередь писем пересчитывается: ожидающие письма после визита
+ *  снимаются и ставятся заново по новым срокам (при выключении лишние тестовые письма не уходят, обычные сроки возвращаются). */
+export async function setTestMode(db: Db, tenantId: string, on: boolean, by: string): Promise<{ ok: boolean; requeued: number }> {
+  const r = await setPolicy(db, tenantId, "test_mode", on ? 1 : 0, by);
+  if (!r.ok) return { ok: false, requeued: 0 };
+  const c = await db.run(`UPDATE notifications SET status='cancelled', error='test_mode_changed' WHERE tenant_id=?1 AND status='queued'
+    AND kind IN ('followup','rebook','review_request','referral_invite'${on ? "" : ",'reminder_1h'"})`, [tenantId]);
+  return { ok: true, requeued: c.changes };
 }

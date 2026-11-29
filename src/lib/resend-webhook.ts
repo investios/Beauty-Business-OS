@@ -1,6 +1,7 @@
 import { nowIso, one, uuid, type Db } from "./db";
 import { recordDelivery, type DeliveryState } from "./delivery";
 import { suppress } from "./suppression";
+import { captureReviewReply } from "./review-reply";
 
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -37,6 +38,7 @@ export async function handleEvent(db: Db, eventId: string, evt: Evt, fetchBody?:
     const body = fetchBody ? await fetchBody(d.email_id).catch(() => null) : null;
     await db.run("INSERT OR IGNORE INTO inbound_emails(id,tenant_id,provider_email_id,from_addr,to_addr,subject,body_text,received_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
       [uuid(), t.tenant_id, d.email_id, String(d.from ?? "").slice(0, 200), to.slice(0, 200), String(d.subject ?? "").slice(0, 300), body ? body.slice(0, 8000) : null, nowIso()]);
+    await captureReviewReply(db, t.tenant_id, String(d.from ?? ""), body).catch(() => null);
     return "inbound_saved";
   }
   const st = MAP[evt.type]; const nid = tagOf(d.tags, "notification_id");

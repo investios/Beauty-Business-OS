@@ -258,6 +258,7 @@ export async function savePolicies(fd: FormData) {
   if (!cur.persisted) redirect("/owner/settings?m=migration");
   let changed = 0, bad = 0;
   for (const k of POLICY_KEYS) {
+    if (k === "test_mode") continue; // отдельный переключатель
     const d = POLICY_DEFS[k];
     const raw = d.kind === "bool" ? (fd.get(k) ? 1 : 0) : fd.get(k);
     if (raw === null || raw === "") continue;
@@ -266,6 +267,16 @@ export async function savePolicies(fd: FormData) {
   }
   revalidatePath("/owner/settings");
   redirect(`/owner/settings?m=saved&n=${changed}&bad=${bad}`);
+}
+
+/** Ускоренный тестовый режим: включить или выключить (выключение возвращает обычные сроки) */
+export async function toggleTestMode(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const { setTestMode } = await import("@/lib/policies");
+  const on = String(fd.get("on")) === "1";
+  const r = await setTestMode(db, tenantId, on, "owner");
+  revalidatePath("/owner/settings");
+  redirect(`/owner/settings?m=${on ? "testmode_on" : "testmode_off"}&n=${r.requeued}`);
 }
 
 /** Пауза между клиентами 30 минут для всех услуг (по ТЗ v2.0) */

@@ -1,7 +1,7 @@
 import OwnerShell from "@/components/OwnerShell";
 import { getDb, rows } from "@/lib/db";
 import { POLICY_DEFS, POLICY_KEYS, getPolicies, policyHistory } from "@/lib/policies";
-import { savePolicies, setBufferAll, saveTenantProfile } from "../actions";
+import { savePolicies, setBufferAll, saveTenantProfile, toggleTestMode } from "../actions";
 import { getServiceRebook } from "@/lib/service-rebook";
 import { saveServiceRebookAction, resetClientDataAction } from "../actions";
 import { countClientData } from "@/lib/reset-data";
@@ -26,6 +26,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const bufs = await rows<{ buffer_min: number; n: number }>(db, "SELECT buffer_min, COUNT(*) AS n FROM services WHERE tenant_id=?1 AND active=1 GROUP BY buffer_min", [t.id]);
         const msg: [boolean, string] | undefined =
           sp.m === "saved" ? [true, Number(sp.n) ? `Сохранено изменений: ${sp.n}. Действует для новых записей; уже созданные сохраняют условия, на которые клиент согласился.` : "Изменений нет."]
+          : sp.m === "testmode_on" ? [true, `Ускоренный режим включён. Ожидающие письма пересчитаны по новым срокам (${sp.n ?? 0}). Письма проверяются каждые 5 минут.`]
+          : sp.m === "testmode_off" ? [true, `Ускоренный режим выключен: вернулись обычные сроки. Ожидающие тестовые письма сняты (${sp.n ?? 0}).`]
           : sp.m === "buffer" ? [true, `Пауза между клиентами: ${sp.n} мин для всех услуг.`]
           : sp.m === "profile" ? [true, "Профиль сохранён. Тексты ассистента и сценариев теперь используют это имя."]
           : sp.m === "profile_bad" ? [false, "Укажите имя мастера."]
@@ -36,6 +38,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <p className="hint">Правила салона. Значения по умолчанию взяты из технического задания; меняйте под себя. Каждое изменение сохраняется в историю.</p>
           {msg && <p className={msg[0] ? "msg-ok" : "msg-error"} role="status">{msg[1]}</p>}
           {!pol.persisted && <section className="panel warnbox"><h2>Нужна миграция 0009</h2><p>Пока она не применена, показаны значения по умолчанию и сохранить изменения нельзя.</p></section>}
+          <section className={`panel${pol.values.test_mode ? " warnbox" : ""}`}>
+            <h2>Ускоренный тестовый режим: {pol.values.test_mode ? "ВКЛЮЧЁН" : "выключен"}</h2>
+            <p className="hint">Для проверки всей цепочки за один день. Пока режим включён, после визита письма идут так: «как ощущения» через 15 минут, просьба об отзыве через 30 минут, приглашение записаться снова через 2 часа, личная ссылка для друзей через 3 часа. Напоминание за час до записи включается само, тихих часов нет, письма проверяются каждые 5 минут. Для писем «записаться снова» и «ссылка для друзей» тестеру нужна галочка маркетингового согласия при записи. Выключите режим после теста: вернутся ваши обычные сроки, лишние тестовые письма сняты.</p>
+            <form action={toggleTestMode} className="row">
+              <input type="hidden" name="on" value={pol.values.test_mode ? "0" : "1"} />
+              <button className={`btn ${pol.values.test_mode ? "btn-primary" : ""}`} type="submit" disabled={!pol.persisted}>{pol.values.test_mode ? "Выключить и вернуть обычные сроки" : "Включить ускоренный режим"}</button>
+            </form>
+          </section>
           <section className="panel">
             <h2>Профиль мастера</h2>
             <p className="hint">Как ассистент и тексты называют вас и вашу студию. Меняется здесь, а не в программе.</p>
@@ -59,7 +69,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <section className="panel">
             <h2>Отмены, напоминания, повторные визиты</h2>
             <form action={savePolicies} className="sched-set">
-              {POLICY_KEYS.map((k) => {
+              {POLICY_KEYS.filter((k) => k !== "test_mode").map((k) => {
                 const d = POLICY_DEFS[k], v = pol.values[k];
                 return d.kind === "bool"
                   ? <label className="check" key={k}><input type="checkbox" name={k} defaultChecked={v === 1} /><span><b>{d.label}</b><br /><small className="hint">{d.hint}</small></span></label>
