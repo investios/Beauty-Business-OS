@@ -57,6 +57,8 @@ if (RS) {
 
 // 3. Секреты приложения
 async function setSecret(name, text) { if (DRY) return; await cf("PUT", `/accounts/${ACC}/workers/scripts/${cfg.worker}/secrets`, { name, text, type: "secret_text" }); }
+import { randomBytes } from "node:crypto";
+await step("Секрет CRON_SECRET (запуск по расписанию)", async () => { if (DRY) return "будет записан"; await setSecret("CRON_SECRET", randomBytes(32).toString("hex")); return "записан"; });
 if (webhookSecret) await step("Секрет RESEND_WEBHOOK_SECRET", async () => { await setSecret("RESEND_WEBHOOK_SECRET", webhookSecret); return "записан"; });
 if (cfg.testAllowlist.length) {
   await step("Список тестовых адресов", async () => { await setSecret("OUTBOUND_TEST_ALLOWLIST", cfg.testAllowlist.join(",")); return cfg.testAllowlist.length + " адр."; });
