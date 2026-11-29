@@ -142,12 +142,16 @@ describe("реальная отправка выключена по умолча
     await runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(utc(v.end) + 2 * 86400000), send: true });
     expect(deliverEmail).not.toHaveBeenCalled();
   });
-  it("с включённым флагом, но без провайдера, ошибка видна, а не «отправлено»", async () => {
-    process.env.LIFECYCLE_SEND = "1";
+  it("даже с флагами LIFECYCLE_SEND и OUTBOUND_LIVE_ENABLED и ложным ключом: только имитация, сеть не вызывается (AT30)", async () => {
+    process.env.LIFECYCLE_SEND = "1"; process.env.OUTBOUND_LIVE_ENABLED = "true"; process.env.EMAIL_PROVIDER_API_KEY = "fake";
+    const f = vi.spyOn(globalThis, "fetch");
     const c = await setup(); const v = await visit(c);
     const r = await runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(utc(v.end) + 2 * 86400000), send: true });
-    expect(r.failed).toBeGreaterThanOrEqual(1); expect(r.sent).toBe(0);
-    expect((await c.db.all<{ error: string }>("SELECT error FROM notifications WHERE status='failed'"))[0].error).toBe("provider_not_configured");
+    delete process.env.OUTBOUND_LIVE_ENABLED; delete process.env.EMAIL_PROVIDER_API_KEY;
+    expect(r.sent).toBe(0); expect(r.failed).toBe(0); expect(r.simulated).toBeGreaterThanOrEqual(1);
+    expect(f).not.toHaveBeenCalled(); expect(deliverEmail).not.toHaveBeenCalled();
+    expect((await c.db.all<{ status: string }>("SELECT status FROM notifications WHERE status IN ('sent','delivered')")).length).toBe(0);
+    f.mockRestore();
   });
 });
 

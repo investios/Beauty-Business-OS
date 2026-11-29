@@ -1,6 +1,6 @@
 import { getServiceRebook, rebookDays } from "@/lib/service-rebook";
 import { nowIso, one, rows, uuid, auditStmt, type Db } from "./db";
-import { deliverEmail } from "./notify";
+import { getTransport, liveSendRequested } from "./transport";
 import { SITE_URL } from "./seo";
 import { IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "./lifecycle-templates";
 import { isSuppressed } from "./suppression";
@@ -89,17 +89,10 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     if (inQuietHours(o.nowMs)) { res.waiting++; continue; } // подождёт утра
     const loc = c.appt_locale || c.preferred_locale || "en";
     const base = { name: c.name, salon: c.salon, service: c.title_i18n?.[loc] ?? c.title_i18n?.en ?? "", when: formatLocal(startMs(c.start_at), loc) };
-    if (o.send && process.env.LIFECYCLE_SEND === "1") {
-      const m = render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}` });
-      const st = await deliverEmail(c.contact, m.subject, m.body);
-      if (st === "sent") await recordDelivery(db, tenantId, j.id, "sent");
-      else await recordDelivery(db, tenantId, j.id, "failed");
-      if (st === "sent") await finish("sent", "sent", { locale: loc, subject: m.subject, body: render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK }).body });
-      else await finish("failed", "failed", { locale: loc, error: st === "not_configured" ? "provider_not_configured" : "delivery_failed" });
-    } else {
-      const m = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK });
-      await finish("not_configured", "simulated", { locale: loc, subject: m.subject, body: m.body });
-    }
+    // Только имитация: транспорт один, MockTransport, он ничего не отправляет. Флаги окружения живую отправку не включают.
+    const m = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK });
+    await getTransport().send({ tenantId, to: c.contact, subject: m.subject, body: m.body, kind: j.kind, idempotencyKey: j.id });
+    await finish("not_configured", "simulated", { locale: loc, subject: m.subject, body: m.body, ...(liveSendRequested() ? { reason: "live_send_locked" } : {}) });
   }
   await db.batch([auditStmt(tenantId, "owner", "lifecycle.run", o.send ? "send" : "simulation", { jobs: jobs.length, ...res })]);
   return res;

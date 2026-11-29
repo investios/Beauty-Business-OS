@@ -40,7 +40,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         const sample = { name: "Анна", salon: t.name, service: "Предварительная консультация", when: "вт, 17 нояб., 11:00", manageUrl: PREVIEW_LINK };
         return (<>
           <h1>Сообщения клиентам</h1>
-          <p className="msg-ok" role="note"><b>Пробный режим.</b> Письма не отправляются: система только формирует тексты и показывает, кому, что и когда она отправила бы. Отправку включим в конце, вместе с подключением почты и утверждением текстов Милой.</p>
+          <p className="msg-ok" role="note"><b>Пробный режим: SIMULATED, NOT_SENT.</b> Отправка наружу заблокирована в самом коде, переменные окружения её не включают. Письма не отправляются: система только формирует тексты и показывает, кому, что и когда она отправила бы. Отправку включим в конце, вместе с подключением почты и утверждением текстов Милой.</p>
           {msg && <p className={msg[0] ? "msg-ok" : "msg-error"} role="status">{msg[1]}</p>}
           {!ready && (
             <section className="panel warnbox">
