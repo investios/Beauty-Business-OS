@@ -60,9 +60,10 @@ async function setSecret(name, text) { if (DRY) return; await cf("PUT", `/accoun
 import { randomBytes } from "node:crypto";
 await step("Секрет CRON_SECRET (запуск по расписанию)", async () => { if (DRY) return "будет записан"; await setSecret("CRON_SECRET", randomBytes(32).toString("hex")); return "записан"; });
 if (webhookSecret) await step("Секрет RESEND_WEBHOOK_SECRET", async () => { await setSecret("RESEND_WEBHOOK_SECRET", webhookSecret); return "записан"; });
-if (cfg.testAllowlist.length) {
-  await step("Список тестовых адресов", async () => { await setSecret("OUTBOUND_TEST_ALLOWLIST", cfg.testAllowlist.join(",")); return cfg.testAllowlist.length + " адр."; });
-  await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён (письма только на тестовые адреса)"; });
+if (cfg.openToConsentedClients) await step("Пилотный режим: письма всем, кто записался сам и дал согласие", async () => { await setSecret("OUTBOUND_ALLOW_CONSENTED", "true"); return "включён"; });
+if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
+  await step("Список тестовых адресов", async () => { await setSecret("OUTBOUND_TEST_ALLOWLIST", cfg.testAllowlist.join(",") || "none@invalid"); return cfg.testAllowlist.length + " адр."; });
+  await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
 process.exit(failed ? 1 : 0);

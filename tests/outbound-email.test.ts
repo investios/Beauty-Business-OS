@@ -20,7 +20,7 @@ const open = async (c: Ctx, over: Record<string, string | undefined> = {}) => {
   await c.db.run("INSERT OR REPLACE INTO tenant_outbound(tenant_id,email_live,from_address,updated_at) VALUES (?1,?2,'hello@mail.investios.dev','x')", [c.tenantId, over.__live === "0" ? 0 : 1]);
 };
 const run = async (c: Ctx) => { const v = await visit(c); return runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(new Date(v.end).getTime() + 2 * 86400000), send: true }); };
-afterEach(() => { for (const k of ["OUTBOUND_LIVE_ENABLED", "RESEND_API_KEY", "OUTBOUND_TEST_ALLOWLIST"]) delete process.env[k]; vi.restoreAllMocks(); });
+afterEach(() => { for (const k of ["OUTBOUND_LIVE_ENABLED", "RESEND_API_KEY", "OUTBOUND_TEST_ALLOWLIST", "OUTBOUND_ALLOW_CONSENTED"]) delete process.env[k]; vi.restoreAllMocks(); });
 const okFetch = () => vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "em_123" }), { status: 200 }));
 
 describe("отправка через Resend: четыре замка", () => {
@@ -43,6 +43,10 @@ describe("отправка через Resend: четыре замка", () => {
     const c = await setup(); await open(c, over as Record<string, string | undefined>); const f = okFetch();
     const r = await run(c);
     expect(r.sent).toBe(0); expect(f).not.toHaveBeenCalled();
+  });
+  it("пилотный режим: адрес не в списке, но клиент записался сам — письмо уходит; без флага не уходит", async () => {
+    const c = await setup(); await open(c, { OUTBOUND_TEST_ALLOWLIST: "other@example.com", OUTBOUND_ALLOW_CONSENTED: "true" }); const f = okFetch();
+    const r = await run(c); expect(r.sent).toBeGreaterThanOrEqual(1); expect(f).toHaveBeenCalled();
   });
   it("Resend отвечает ошибкой: failed, а не sent", async () => {
     const c = await setup(); await open(c); vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 500 }));

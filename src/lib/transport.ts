@@ -2,7 +2,7 @@ import { one, type Db } from "./db";
 
 /** Транспорт исходящих сообщений. Живая отправка через Resend возможна только при ВСЕХ условиях сразу:
  *  1) глобальный флаг OUTBOUND_LIVE_ENABLED=true, 2) секрет RESEND_API_KEY, 3) разрешение салона (tenant_outbound.email_live=1)
- *  и заданный адрес отправителя, 4) адрес получателя есть в OUTBOUND_TEST_ALLOWLIST (тестовый список). Иначе работает MockTransport:
+ *  и заданный адрес отправителя, 4) адрес получателя есть в OUTBOUND_TEST_ALLOWLIST (тестовый список) ИЛИ включён пилотный режим OUTBOUND_ALLOW_CONSENTED="true" (письма получает любой, кто сам записался и дал согласие; согласия и стоп-лист проверяет lifecycle). Иначе работает MockTransport:
  *  он ничего не отправляет (статус «simulated»). Реальным клиентам письма не уходят, пока вы сами не снимете ограничение списка. */
 export type OutMessage = { tenantId: string; to: string; subject: string; body: string; kind: string; idempotencyKey: string; from?: string; replyTo?: string; notificationId?: string };
 export type TransportResult = { status: "simulated" | "sent" | "failed"; transport: string; providerId?: string; error?: string; blockedBy?: string };
@@ -46,7 +46,7 @@ export async function getTransportFor(db: Db, tenantId: string, to: string): Pro
   const o = await getOutbound(db, tenantId);
   if (!o || !o.email_live) return { transport: new MockTransport("tenant_not_allowed") };
   if (!o.from_address) return { transport: new MockTransport("no_from_address") };
-  if (!allow().includes(to.trim().toLowerCase())) return { transport: new MockTransport("recipient_not_in_test_list") };
+  if (process.env.OUTBOUND_ALLOW_CONSENTED !== "true" && !allow().includes(to.trim().toLowerCase())) return { transport: new MockTransport("recipient_not_in_test_list") };
   return { transport: new ResendTransport(key), from: o.from_address, replyTo: o.reply_to ?? undefined };
 }
 

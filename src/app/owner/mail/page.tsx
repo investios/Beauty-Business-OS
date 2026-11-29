@@ -22,7 +22,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
         const outbox = tab === "out" ? await listOutbox(db, t.id) : [];
         return (<>
           <h1>Почта</h1>
-          <p className="hint">{live ? <>Почта подключена. Адрес салона: <b>{ob?.from_address}</b>. Пока включён тестовый режим: письма уходят только на разрешённые тестовые адреса.</> : "Отправка писем выключена: система только формирует тексты."}</p>
+          <p className="hint">{live ? <>Почта подключена. Адрес салона: <b>{ob?.from_address}</b>. Письма получают клиенты, которые записались сами и дали согласие. Без согласия или после отписки письмо не отправляется.</> : "Отправка писем выключена: система только формирует тексты."}</p>
           <nav aria-label="Почта" style={{ display: "flex", gap: 8, margin: "12px 0" }}>
             <a className={tab === "in" ? "btn btn-primary" : "btn"} href="/owner/mail">Входящие{unread ? ` (${unread})` : ""}</a>
             <a className={tab === "out" ? "btn btn-primary" : "btn"} href="/owner/mail?tab=out">Исходящие</a>
