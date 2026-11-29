@@ -1,5 +1,8 @@
 name: Пробное письмо и проверка приёма
 on:
+  push:
+    branches: [feat/mila-platform]
+    paths: ["ops/test-run.txt"]
   workflow_dispatch:
 permissions:
   contents: read
