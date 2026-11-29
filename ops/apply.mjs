@@ -66,4 +66,14 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
   await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
+// 4. Расписание запуска (раз в 15 минут): проверяем и при необходимости ставим
+await step("Расписание запуска рассылок", async () => {
+  const base = `/accounts/${ACC}/workers/scripts/${cfg.worker}`;
+  const cur = await cf("GET", base + "/schedules");
+  const have = (cur?.schedules ?? []).map((x) => x.cron);
+  if (have.includes("*/15 * * * *")) return "уже стоит: " + have.join(", ");
+  if (DRY) return "будет установлено";
+  await cf("PUT", base + "/schedules", [{ cron: "*/15 * * * *" }]);
+  return "установлено";
+});
 process.exit(failed ? 1 : 0);
