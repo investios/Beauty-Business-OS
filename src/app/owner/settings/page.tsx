@@ -1,11 +1,12 @@
 import OwnerShell from "@/components/OwnerShell";
 import { getDb, rows } from "@/lib/db";
 import { POLICY_DEFS, POLICY_KEYS, getPolicies, policyHistory } from "@/lib/policies";
-import { savePolicies, setBufferAll, saveTenantProfile, toggleTestMode, saveOwnerEmail } from "../actions";
+import { savePolicies, setBufferAll, saveTenantProfile, toggleTestMode, saveOwnerEmail, newTelegramCode } from "../actions";
 import { getServiceRebook } from "@/lib/service-rebook";
 import { saveServiceRebookAction, resetClientDataAction } from "../actions";
 import { countClientData } from "@/lib/reset-data";
 import { getOwnerEmail } from "@/lib/owner-alerts";
+import { botUsername, getOwnerChannels } from "@/lib/telegram";
 import { getProfile, TONES } from "@/lib/tenant-profile";
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const pol = await getPolicies(db, t.id);
         const prof = await getProfile(db, t.id);
         const hist = await policyHistory(db, t.id, 20);
-        const ownerEmail = await getOwnerEmail(db, t.id);
+        const ownerEmail = await getOwnerEmail(db, t.id), oc = await getOwnerChannels(db, t.id), bot = await botUsername(db, t.id);
         const cd = await countClientData(db, t.id);
         const svcs = await rows<{ id: string; title_i18n: Record<string, string> | string }>(db, "SELECT id,title_i18n FROM services WHERE tenant_id=?1 AND active=1 ORDER BY title_i18n", [t.id]);
         const perSvc = await getServiceRebook(db, t.id);
@@ -30,6 +31,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           sp.m === "saved" ? [true, Number(sp.n) ? `Сохранено изменений: ${sp.n}. Действует для новых записей; уже созданные сохраняют условия, на которые клиент согласился.` : "Изменений нет."]
           : sp.m === "testmode_on" ? [true, `Ускоренный режим включён. Ожидающие письма пересчитаны по новым срокам (${sp.n ?? 0}). Письма проверяются каждые 5 минут.`]
           : sp.m === "testmode_off" ? [true, `Ускоренный режим выключен: вернулись обычные сроки. Ожидающие тестовые письма сняты (${sp.n ?? 0}).`]
+          : sp.m === "tg_code" ? [true, `Код для Telegram: ${sp.code}. Он действует 15 минут: отправьте боту сообщение «/master ${sp.code}».`]
           : sp.m === "owner_email" ? [true, "Адрес для уведомлений сохранён."]
           : sp.m === "owner_email_bad" ? [false, "Не удалось сохранить: проверьте адрес."]
           : sp.m === "buffer" ? [true, `Пауза между клиентами: ${sp.n} мин для всех услуг.`]
@@ -51,12 +53,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </form>
           </section>
           <section className="panel">
-            <h2>Уведомления вам на почту</h2>
-            <p className="hint">Письмо придёт, когда клиент записался, когда визит закончился и его пора отметить состоявшимся, когда клиент ответил на письмо или оставил отзыв. Пустое поле выключает уведомления.</p>
-            <form action={saveOwnerEmail} className="sched-set">
-              <label className="field"><span>Ваш адрес для уведомлений</span><input type="email" name="email" defaultValue={ownerEmail ?? ""} placeholder="name@gmail.com" autoComplete="email" /></label>
-              <div className="row"><button className="btn btn-primary" type="submit">Сохранить адрес</button></div>
+            <h2>Уведомления вам</h2>
+            <p className="hint">Сообщение придёт, когда клиент записался, когда визит закончился и его пора отметить состоявшимся, когда клиент ответил или оставил отзыв. Выберите, куда присылать. WhatsApp появится позже.</p>
+            <form action={saveOwnerEmail}>
+              <label className="check"><input type="checkbox" name="ch_telegram" defaultChecked={oc.telegram === 1} disabled={!bot} /><span>Telegram{oc.telegram_chat_id ? " (привязан)" : bot ? " (ещё не привязан)" : " (бот не подключён)"}</span></label>
+              <label className="check"><input type="checkbox" name="ch_email" defaultChecked={oc.email === 1} /><span>Почта</span></label>
+              <label className="field"><span>Адрес почты для уведомлений</span><input type="email" name="email" defaultValue={ownerEmail ?? ""} placeholder="name@gmail.com" autoComplete="email" /></label>
+              <div className="row"><button className="btn btn-primary" type="submit">Сохранить</button></div>
             </form>
+            {bot && !oc.telegram_chat_id && (
+              <form action={newTelegramCode} className="row">
+                <p className="hint">Чтобы привязать Telegram: нажмите кнопку, получите код и отправьте боту <a href={`https://t.me/${bot}`}>@{bot}</a> сообщение «/master КОД».</p>
+                <button className="btn" type="submit">Получить код для привязки</button>
+              </form>
+            )}
           </section>
           <section className="panel">
             <h2>Профиль мастера</h2>

@@ -134,12 +134,14 @@ function normContact(c: string) {
   if (t.includes("@")) return t.toLowerCase();
   return t.replace(/[^\d+]/g, "");
 }
-function validContact(c: string) {
+function validContact(c: string, allowTelegram = false) {
   const t = c.trim();
+  if (allowTelegram && /^tg:\d{4,15}$/.test(t)) return true; // внутренний контакт клиента из бота; из публичного API не принимается
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) || /^\+?\d[\d\s()-]{6,18}$/.test(t);
 }
 
 export type BookingInput = {
+  trustedChannel?: boolean; // только внутренние вызовы (бот Telegram)
   tenantId: string; serviceId: string; startsAtUtc: string; staffId?: string; holdId?: string;
   client: { name: string; contact: string; locale: string };
   idempotencyKey: string; consentService: boolean; consentMarketing?: boolean; source?: Record<string, string>;
@@ -170,7 +172,7 @@ const reminderStmts = (tenantId: string, apptId: string, start: Date, now: Date,
 
 export async function createBooking(db: Db, input: BookingInput): Promise<BookingResult> {
   if (!input.idempotencyKey || input.idempotencyKey.length < 8) throw new BookingError("invalid", "idempotencyKey required");
-  if (!input.client.name.trim() || !validContact(input.client.contact)) throw new BookingError("invalid", "name and a valid email or phone required");
+  if (!input.client.name.trim() || !validContact(input.client.contact, input.trustedChannel)) throw new BookingError("invalid", "name and a valid email or phone required");
   if (!input.consentService) throw new BookingError("invalid", "consent to process contact data for the booking is required");
   const tz = DEFAULT_TZ;
 

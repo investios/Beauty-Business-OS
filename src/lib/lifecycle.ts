@@ -12,6 +12,7 @@ import { formatLocal, localParts, zonedToUtc, addLocalDays } from "./tz";
 import { REMINDER_KINDS } from "./reminders";
 import { getPolicies } from "./policies";
 import { referralCode } from "./loyalty";
+import { pickChannel, telegramTransportFor } from "./telegram";
 /** Ускоренный тестовый режим: сроки в минутах после конца визита. Только для проверки цепочки, выключается переключателем в настройках. */
 export const TEST_TIMING_MIN = { followup: 15, review_request: 30, rebook: 120, referral_invite: 180 } as const;
 export const LIFECYCLE_KINDS: MsgKind[] = [...REMINDER_KINDS, "followup", "rebook", "review_request", "referral_invite"];
@@ -89,7 +90,8 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     const okStatus = isReminder(j.kind) ? c.status === "confirmed" || c.status === "requested" : visitDone;
     if (!okStatus) { await finish("cancelled", "skipped", { reason: "appointment_not_active" }); continue; }
     if (isReminder(j.kind) && startMs(c.start_at) <= o.nowMs) { await finish("cancelled", "skipped", { reason: "visit_already_started" }); continue; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.contact)) { await finish("cancelled", "skipped", { reason: "contact_not_email" }); continue; }
+    const route = await pickChannel(db, tenantId, c.client_id, c.contact, j.kind);
+    if (!route) { await finish("cancelled", "skipped", { reason: "contact_not_email" }); continue; }
     const cons = async (p: "service" | "marketing") => !!(await one(db, "SELECT 1 FROM consents WHERE client_id=?1 AND tenant_id=?2 AND purpose=?3 AND withdrawn_at IS NULL LIMIT 1", [c.client_id, tenantId, p]));
     if (!(await cons("service"))) { await finish("cancelled", "skipped", { reason: "no_service_consent" }); continue; }
     if (IS_MARKETING[j.kind] && !(await cons("marketing"))) { await finish("cancelled", "skipped", { reason: "no_marketing_consent" }); continue; }
@@ -103,9 +105,11 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     const code = j.kind === "referral_invite" ? await referralCode(db, tenantId, c.client_id) : null;
     if (j.kind === "referral_invite" && !code) { await finish("cancelled", "skipped", { reason: "no_referral_code" }); continue; }
     const preview = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK, refUrl: "[личная ссылка]" });
-    const tf = o.send ? await getTransportFor(db, tenantId, c.contact) : { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined };
-    const real = tf.transport.name === "resend" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }) : preview;
-    const out = await tf.transport.send({ tenantId, to: c.contact, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo });
+    const tf = !o.send ? { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined }
+      : route.channel === "telegram" ? { transport: await telegramTransportFor(db, tenantId), from: undefined, replyTo: undefined }
+      : await getTransportFor(db, tenantId, route.to);
+    const real = tf.transport.name === "resend" || tf.transport.name === "telegram" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }) : preview;
+    const out = await tf.transport.send({ tenantId, to: route.to, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo });
     if (out.status === "sent") { await recordDelivery(db, tenantId, j.id, "sent", out.providerId); await finish("sent", "sent", { locale: loc, subject: preview.subject, body: preview.body }); }
     else if (out.status === "failed") { await recordDelivery(db, tenantId, j.id, "failed", out.error); await finish("failed", "failed", { locale: loc, error: out.error ?? "delivery_failed" }); }
     else await finish("not_configured", "simulated", { locale: loc, subject: preview.subject, body: preview.body, ...(o.send && liveSendRequested() && out.blockedBy ? { reason: out.blockedBy } : {}) });

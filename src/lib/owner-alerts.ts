@@ -1,5 +1,6 @@
 import { nowIso, one, rows, type Db } from "./db";
 import { getTransportFor } from "./transport";
+import { getOwnerChannels, telegramTransportFor } from "./telegram";
 import { SITE_URL } from "./seo";
 import { formatLocal } from "./tz";
 
@@ -49,10 +50,10 @@ export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Pr
       body: `Пришло письмо.\n\nОт: ${m.from_addr}\nТема: ${clip(m.subject, 120)}\n\n${clip(m.body_text, 600) || "(текст письма недоступен, откройте в CRM)"}\n\nВсе письма: ${link("/owner/mail")}` });
   }
   const rev = await rows<{ id: string; rating: number; body: string; name: string }>(db,
-    "SELECT r.id,r.rating,r.body,c.name FROM reviews r JOIN clients c ON c.id=r.client_id WHERE r.tenant_id=?1 AND r.source='email' AND r.created_at>?2 ORDER BY r.created_at LIMIT 50", [tenantId, since]).catch(() => []);
+    "SELECT r.id,r.rating,r.body,c.name FROM reviews r JOIN clients c ON c.id=r.client_id WHERE r.tenant_id=?1 AND r.source IN ('email','telegram') AND r.created_at>?2 ORDER BY r.created_at LIMIT 50", [tenantId, since]).catch(() => []);
   for (const r of rev) {
     const k = `review:${r.id}`;
-    if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв письмом.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОтзывы клиента в его карточке: ${link("/owner/clients")}` });
+    if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв в ответ на просьбу.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОтзывы клиента в его карточке: ${link("/owner/clients")}` });
   }
   return out;
 }
@@ -60,16 +61,21 @@ export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Pr
 /** Отправляет накопившиеся уведомления (не больше 20 за запуск). Отмеченное в журнале повторно не уходит. */
 export async function runOwnerAlerts(db: Db, tenantId: string, nowMs = Date.now()): Promise<{ sent: number; simulated: number; failed: number; skipped: boolean }> {
   const res = { sent: 0, simulated: 0, failed: 0, skipped: false };
-  const to = await getOwnerEmail(db, tenantId);
-  if (!to) return { ...res, skipped: true };
+  const to = await getOwnerEmail(db, tenantId), ch = await getOwnerChannels(db, tenantId);
+  const useEmail = !!to && ch.email === 1, useTg = ch.telegram === 1 && !!ch.telegram_chat_id;
+  if (!useEmail && !useTg) return { ...res, skipped: true };
   let alerts: Alert[];
   try { alerts = await collectAlerts(db, tenantId, nowMs); } catch { return { ...res, skipped: true }; }
-  const tf = await getTransportFor(db, tenantId, to);
+  const em = useEmail ? await getTransportFor(db, tenantId, to!) : null, tg = useTg ? await telegramTransportFor(db, tenantId) : null;
   for (const a of alerts.slice(0, 20)) {
-    const r = await tf.transport.send({ tenantId, to, subject: a.subject, body: a.body, kind: "owner_alert", idempotencyKey: `owner:${a.key}`, from: tf.from, replyTo: tf.replyTo });
-    if (r.status === "failed") { res.failed++; continue; } // не записываем в журнал: повторим на следующем запуске
-    if (r.status === "sent") res.sent++; else res.simulated++;
-    await db.run("INSERT OR IGNORE INTO owner_alert_log(alert_key,tenant_id,kind,status,created_at) VALUES (?1,?2,?3,?4,?5)", [a.key, tenantId, a.kind, r.status, nowIso()]);
+    const results = [
+      em ? await em.transport.send({ tenantId, to: to!, subject: a.subject, body: a.body, kind: "owner_alert", idempotencyKey: `owner:${a.key}`, from: em.from, replyTo: em.replyTo }) : null,
+      tg ? await tg.send({ tenantId, to: ch.telegram_chat_id!, subject: a.subject, body: a.body, kind: "owner_alert", idempotencyKey: `owner:tg:${a.key}` }) : null,
+    ].filter((r) => !!r);
+    if (results.every((r) => r!.status === "failed")) { res.failed++; continue; } // не записываем в журнал: повторим на следующем запуске
+    const best = results.find((r) => r!.status === "sent") ? "sent" : "simulated";
+    if (best === "sent") res.sent++; else res.simulated++;
+    await db.run("INSERT OR IGNORE INTO owner_alert_log(alert_key,tenant_id,kind,status,created_at) VALUES (?1,?2,?3,?4,?5)", [a.key, tenantId, a.kind, best, nowIso()]);
   }
   return res;
 }

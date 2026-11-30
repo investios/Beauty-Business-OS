@@ -269,6 +269,15 @@ export async function savePolicies(fd: FormData) {
   redirect(`/owner/settings?m=saved&n=${changed}&bad=${bad}`);
 }
 
+/** Одноразовый код (15 минут), которым мастер привязывает свой Telegram: отправить боту «/master КОД» */
+export async function newTelegramCode() {
+  const { tenantId, db } = await guard();
+  const { makeOwnerLinkCode } = await import("@/lib/telegram");
+  const code = await makeOwnerLinkCode(db, tenantId);
+  revalidatePath("/owner/settings");
+  redirect(`/owner/settings?m=tg_code&code=${code}`);
+}
+
 /** Ускоренный тестовый режим: включить или выключить (выключение возвращает обычные сроки) */
 export async function toggleTestMode(fd: FormData) {
   const { tenantId, db } = await guard();
@@ -283,7 +292,9 @@ export async function toggleTestMode(fd: FormData) {
 export async function saveOwnerEmail(fd: FormData) {
   const { tenantId, db } = await guard();
   const { setOwnerEmail } = await import("@/lib/owner-alerts");
+  const { setOwnerChannels } = await import("@/lib/telegram");
   const ok = await setOwnerEmail(db, tenantId, String(fd.get("email") ?? "")).catch(() => false);
+  if (ok) await setOwnerChannels(db, tenantId, fd.get("ch_email") === "on", fd.get("ch_telegram") === "on");
   revalidatePath("/owner/settings");
   redirect(`/owner/settings?m=${ok ? "owner_email" : "owner_email_bad"}`);
 }

@@ -27,17 +27,27 @@ export async function captureReviewReply(db: Db, tenantId: string, fromAddr: str
   const addr = (fromAddr.match(/<([^>]+)>/)?.[1] ?? fromAddr).trim().toLowerCase();
   const parsed = parseRating(bodyText);
   if (!parsed) return "no_match";
+  return saveReview(db, tenantId, "c.contact_norm=?2", addr, parsed, "email");
+}
+
+/** То же, но клиент известен по чату (Telegram): ищем просьбу об отзыве по id клиента */
+export async function captureReviewByClient(db: Db, tenantId: string, clientId: string, bodyText: string): Promise<"review_saved" | "no_match"> {
+  const parsed = parseRating(bodyText);
+  return parsed ? saveReview(db, tenantId, "c.id=?2", clientId, parsed, "telegram") : "no_match";
+}
+
+async function saveReview(db: Db, tenantId: string, who: string, whoVal: string, parsed: { rating: number; body: string }, via: string): Promise<"review_saved" | "no_match"> {
   const since = new Date(Date.now() - 21 * 86400000).toISOString();
   const req = await one<{ appt: string; client_id: string }>(db,
     `SELECT n.appointment_id appt, c.id client_id FROM notifications n JOIN appointments a ON a.id=n.appointment_id JOIN clients c ON c.id=a.client_id
-     WHERE n.tenant_id=?1 AND n.kind='review_request' AND n.status='sent' AND n.created_at>?3 AND c.contact_norm=?2
+     WHERE n.tenant_id=?1 AND n.kind='review_request' AND n.status='sent' AND n.created_at>?3 AND ${who}
        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.appointment_id=n.appointment_id)
-     ORDER BY n.created_at DESC LIMIT 1`, [tenantId, addr, since]).catch(() => null);
+     ORDER BY n.created_at DESC LIMIT 1`, [tenantId, whoVal, since]).catch(() => null);
   if (!req) return "no_match";
   const id = uuid();
   await db.batch([
-    { sql: "INSERT INTO reviews(id,tenant_id,client_id,appointment_id,rating,body,source,created_at) VALUES (?1,?2,?3,?4,?5,?6,'email',?7)", params: [id, tenantId, req.client_id, req.appt, parsed.rating, parsed.body.slice(0, 1500), nowIso()] },
-    auditStmt(tenantId, "client", "review.add", id, { rating: parsed.rating, via: "email" }),
+    { sql: "INSERT INTO reviews(id,tenant_id,client_id,appointment_id,rating,body,source,created_at) VALUES (?1,?2,?3,?4,?5,?6,?8,?7)", params: [id, tenantId, req.client_id, req.appt, parsed.rating, parsed.body.slice(0, 1500), nowIso(), via] },
+    auditStmt(tenantId, "client", "review.add", id, { rating: parsed.rating, via }),
   ]);
   return "review_saved";
 }

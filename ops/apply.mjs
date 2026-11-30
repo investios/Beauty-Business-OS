@@ -1,6 +1,6 @@
 // Автонастройка: DNS в Cloudflare, вебхук и проверка домена в Resend, секреты приложения.
 // Безопасно запускать много раз. Секреты в лог не печатаются. DRY_RUN=1 ничего не меняет.
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 const cfg = JSON.parse(readFileSync(new URL("./config.json", import.meta.url), "utf8"));
 const { CLOUDFLARE_API_TOKEN: CF, CLOUDFLARE_ACCOUNT_ID: ACC, RESEND_API_KEY: RS } = process.env;
 const DRY = process.env.DRY_RUN === "1";
@@ -71,5 +71,28 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
   await step("Список тестовых адресов", async () => { await setSecret("OUTBOUND_TEST_ALLOWLIST", cfg.testAllowlist.join(",") || "none@invalid"); return cfg.testAllowlist.length + " адр."; });
   await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
+
+// Telegram: бот подключается сам, как только в секретах GitHub появится TELEGRAM_BOT_TOKEN
+const TG = process.env.TELEGRAM_BOT_TOKEN;
+if (!TG) log("• Telegram: токен бота ещё не добавлен (секрет TELEGRAM_BOT_TOKEN), шаг пропущен");
+else if (DRY) log("✓ Telegram: токен есть, будет настроен вебхук");
+else {
+  const tg = async (m, body = {}) => { const r = await fetch(`https://api.telegram.org/bot${TG}/${m}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (!j.ok) throw new Error(`${m}: ${j.description}`); return j.result; };
+  let username = "";
+  await step("Telegram: проверка токена", async () => { username = (await tg("getMe")).username; return "@" + username; });
+  if (username) {
+    const hook = randomBytes(24).toString("hex");
+    await step("Секреты Telegram (токен и секрет вебхука)", async () => { await setSecret("TELEGRAM_BOT_TOKEN", TG); await setSecret("TELEGRAM_WEBHOOK_SECRET", hook); return "записаны"; });
+    await step("Telegram: вебхук", async () => { await tg("setWebhook", { url: cfg.siteUrl + "/api/v1/webhooks/telegram", secret_token: hook, allowed_updates: ["message", "callback_query", "my_chat_member"] }); return "установлен"; });
+    await step("Telegram: команды и описание бота", async () => {
+      await tg("setMyCommands", { commands: [{ command: "start", description: "Начать" }, { command: "stop", description: "Не присылать предложения" }] });
+      if (cfg.telegram?.name) await tg("setMyName", { name: cfg.telegram.name });
+      if (cfg.telegram?.description) await tg("setMyDescription", { description: cfg.telegram.description });
+      if (cfg.telegram?.shortDescription) await tg("setMyShortDescription", { short_description: cfg.telegram.shortDescription });
+      return "готово";
+    });
+    writeFileSync(new URL("./telegram.generated.sql", import.meta.url), `INSERT INTO tenant_telegram(tenant_id,enabled,bot_username,updated_at) SELECT id,1,'${username.replace(/[^A-Za-z0-9_]/g, "")}',datetime('now') FROM tenants ON CONFLICT(tenant_id) DO UPDATE SET enabled=1,bot_username=excluded.bot_username,updated_at=excluded.updated_at;\n`);
+  }
+}
 
 process.exit(failed ? 1 : 0);
