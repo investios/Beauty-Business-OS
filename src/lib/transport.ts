@@ -1,3 +1,4 @@
+import { extractLinks } from "./links";
 import { one, type Db } from "./db";
 
 /** Транспорт исходящих сообщений. Живая отправка через Resend возможна только при ВСЕХ условиях сразу:
@@ -20,10 +21,11 @@ export class ResendTransport implements MessageTransport {
   constructor(private apiKey: string) {}
   async send(m: OutMessage): Promise<TransportResult> {
     try {
+      const ex = extractLinks(m.body);
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json", "Idempotency-Key": m.idempotencyKey },
-        body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.body, reply_to: m.replyTo || undefined, tags: m.notificationId ? [{ name: "notification_id", value: m.notificationId }] : undefined }),
+        body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.body, html: ex.links.length ? ex.html : undefined, reply_to: m.replyTo || undefined, tags: m.notificationId ? [{ name: "notification_id", value: m.notificationId }] : undefined }),
       });
       const j = (await r.json().catch(() => ({}))) as { id?: string; message?: string };
       if (r.ok && j.id) return { status: "sent", transport: this.name, providerId: j.id };

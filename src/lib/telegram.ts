@@ -1,3 +1,4 @@
+import { extractLinks } from "./links";
 import { auditStmt, nowIso, one, uuid, type Db } from "./db";
 import { MockTransport, type MessageTransport, type OutMessage, type TransportResult } from "./transport";
 import { handleMessage, startConversation, type AiReply, type Locale } from "./ai";
@@ -30,7 +31,8 @@ export class TelegramTransport implements MessageTransport {
   readonly name = "telegram";
   constructor(private db: Db, private call: TgCall) {}
   async send(m: OutMessage): Promise<TransportResult> {
-    const r = await this.call("sendMessage", { chat_id: m.to, text: clip(m.subject ? `${m.subject}\n\n${m.body}` : m.body), disable_web_page_preview: true });
+    const ex = extractLinks(m.body), text = m.subject ? `${m.subject}\n\n${ex.text}` : ex.text;
+    const r = await this.call("sendMessage", { chat_id: m.to, text: clip(text), disable_web_page_preview: true, ...(ex.links.length ? { reply_markup: { inline_keyboard: ex.links.map((l) => [{ text: l.label, url: l.url }]) } } : {}) });
     if (r.ok) return { status: "sent", transport: this.name, providerId: String(r.result?.message_id ?? "") };
     if (r.error_code === 403) await this.db.run("UPDATE channel_identities SET blocked=1,updated_at=?3 WHERE tenant_id=?1 AND channel='telegram' AND external_id=?2", [m.tenantId, m.to, nowIso()]);
     return { status: "failed", transport: this.name, error: r.error_code === 403 ? "blocked_by_user" : (r.description ?? "telegram_error") };

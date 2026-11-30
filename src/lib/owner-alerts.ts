@@ -32,7 +32,7 @@ export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Pr
     if (a.status === "held") continue;
     const k = `appt_new:${a.id}`;
     if (!(await seen(k))) out.push({ key: k, kind: "appt_new", subject: `Новая запись: ${a.name}, ${formatLocal(new Date(a.start_at).getTime(), "ru")}`,
-      body: `Клиент записался.\n\nКлиент: ${a.name} (${a.contact})\nУслуга: ${svc(a.title)}\nКогда: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nКарточка записи: ${link(`/owner/appointments/${a.id}`)}` });
+      body: `Клиент записался.\n\nКлиент: ${a.name} (${a.contact})\nУслуга: ${svc(a.title)}\nКогда: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nОткрыть запись: ${link(`/owner/appointments/${a.id}`)}` });
   }
   const ended = await rows<{ id: string; start_at: string; name: string; title: string | Record<string, string> }>(db,
     `SELECT a.id,a.start_at,c.name,s.title_i18n title FROM appointments a JOIN clients c ON c.id=a.client_id JOIN services s ON s.id=a.service_id
@@ -40,20 +40,20 @@ export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Pr
   for (const a of ended) {
     const k = `appt_done:${a.id}`;
     if (!(await seen(k))) out.push({ key: k, kind: "appt_done", subject: `Визит закончился: отметьте, как прошёл (${a.name})`,
-      body: `Время визита прошло. Отметьте его состоявшимся, и клиенту пойдёт цепочка писем (как ощущения, отзыв, повторная запись, ссылка для друзей).\n\nКлиент: ${a.name}\nУслуга: ${svc(a.title)}\nБыла запись: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nОтметить: ${link(`/owner/appointments/${a.id}`)}` });
+      body: `Время визита прошло. Отметьте его состоявшимся, и клиенту пойдёт цепочка писем (как ощущения, отзыв, повторная запись, ссылка для друзей).\n\nКлиент: ${a.name}\nУслуга: ${svc(a.title)}\nБыла запись: ${formatLocal(new Date(a.start_at).getTime(), "ru")}\n\nОтметить визит: ${link(`/owner/appointments/${a.id}`)}` });
   }
   const inb = await rows<{ id: string; from_addr: string; subject: string | null; body_text: string | null }>(db,
     "SELECT id,from_addr,subject,body_text FROM inbound_emails WHERE tenant_id=?1 AND received_at>?2 ORDER BY received_at LIMIT 50", [tenantId, since]).catch(() => []);
   for (const m of inb) {
     const k = `inbound:${m.id}`;
     if (!(await seen(k))) out.push({ key: k, kind: "inbound", subject: `Ответ клиента: ${clip(m.subject, 80) || "(без темы)"}`,
-      body: `Пришло письмо.\n\nОт: ${m.from_addr}\nТема: ${clip(m.subject, 120)}\n\n${clip(m.body_text, 600) || "(текст письма недоступен, откройте в CRM)"}\n\nВсе письма: ${link("/owner/mail")}` });
+      body: `Пришло письмо.\n\nОт: ${m.from_addr}\nТема: ${clip(m.subject, 120)}\n\n${clip(m.body_text, 600) || "(текст письма недоступен, откройте в CRM)"}\n\nОткрыть почту: ${link("/owner/mail")}` });
   }
   const rev = await rows<{ id: string; rating: number; body: string; name: string }>(db,
     "SELECT r.id,r.rating,r.body,c.name FROM reviews r JOIN clients c ON c.id=r.client_id WHERE r.tenant_id=?1 AND r.source IN ('email','telegram') AND r.created_at>?2 ORDER BY r.created_at LIMIT 50", [tenantId, since]).catch(() => []);
   for (const r of rev) {
     const k = `review:${r.id}`;
-    if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв в ответ на просьбу.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОтзывы клиента в его карточке: ${link("/owner/clients")}` });
+    if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв в ответ на просьбу.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОткрыть клиентов: ${link("/owner/clients")}` });
   }
   return out;
 }
