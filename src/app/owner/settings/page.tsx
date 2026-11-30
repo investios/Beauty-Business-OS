@@ -6,7 +6,7 @@ import { getServiceRebook } from "@/lib/service-rebook";
 import { saveServiceRebookAction, resetClientDataAction } from "../actions";
 import { countClientData } from "@/lib/reset-data";
 import { getOwnerEmail } from "@/lib/owner-alerts";
-import { botUsername, getOwnerChannels } from "@/lib/telegram";
+import { botUsername, ensureOwnerLinkCode, getOwnerChannels } from "@/lib/telegram";
 import { getProfile, TONES } from "@/lib/tenant-profile";
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const pol = await getPolicies(db, t.id);
         const prof = await getProfile(db, t.id);
         const hist = await policyHistory(db, t.id, 20);
-        const ownerEmail = await getOwnerEmail(db, t.id), oc = await getOwnerChannels(db, t.id), bot = await botUsername(db, t.id);
+        const ownerEmail = await getOwnerEmail(db, t.id), oc = await getOwnerChannels(db, t.id), bot = await botUsername(db, t.id), linkCode = bot && !oc.telegram_chat_id ? await ensureOwnerLinkCode(db, t.id) : null;
         const cd = await countClientData(db, t.id);
         const svcs = await rows<{ id: string; title_i18n: Record<string, string> | string }>(db, "SELECT id,title_i18n FROM services WHERE tenant_id=?1 AND active=1 ORDER BY title_i18n", [t.id]);
         const perSvc = await getServiceRebook(db, t.id);
@@ -56,16 +56,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <h2>Уведомления вам</h2>
             <p className="hint">Сообщение придёт, когда клиент записался, когда визит закончился и его пора отметить состоявшимся, когда клиент ответил или оставил отзыв. Выберите, куда присылать. WhatsApp появится позже.</p>
             <form action={saveOwnerEmail}>
-              <label className="check"><input type="checkbox" name="ch_telegram" defaultChecked={oc.telegram === 1} disabled={!bot} /><span>Telegram{oc.telegram_chat_id ? " (привязан)" : bot ? " (ещё не привязан)" : " (бот не подключён)"}</span></label>
+              <label className="check"><input type="checkbox" name="ch_telegram" defaultChecked={oc.telegram === 1} disabled={!bot || !oc.telegram_chat_id} /><span>Telegram{oc.telegram_chat_id ? " (привязан)" : bot ? " (пока не подключён, см. кнопку ниже)" : " (бот не подключён)"}</span></label>
               <label className="check"><input type="checkbox" name="ch_email" defaultChecked={oc.email === 1} /><span>Почта</span></label>
               <label className="field"><span>Адрес почты для уведомлений</span><input type="email" name="email" defaultValue={ownerEmail ?? ""} placeholder="name@gmail.com" autoComplete="email" /></label>
               <div className="row"><button className="btn btn-primary" type="submit">Сохранить</button></div>
             </form>
-            {bot && !oc.telegram_chat_id && (
-              <form action={newTelegramCode} className="row">
-                <p className="hint">Чтобы привязать Telegram: нажмите кнопку, получите код и отправьте боту <a href={`https://t.me/${bot}`}>@{bot}</a> сообщение «/master КОД».</p>
-                <button className="btn" type="submit">Получить код для привязки</button>
-              </form>
+            {bot && linkCode && (
+              <p className="hint">Один раз нажмите <a className="btn btn-primary" href={`https://t.me/${bot}?start=master_${linkCode}`}>Подключить мой Telegram</a>, в Telegram нажмите Start. Дальше уведомления придут туда сами. Ссылка действует час.</p>
             )}
           </section>
           <section className="panel">

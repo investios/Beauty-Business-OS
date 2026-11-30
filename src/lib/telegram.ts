@@ -219,6 +219,11 @@ export async function handleUpdate(db: Db, tenantId: string, upd: TgUpdate, call
   const cmd = text.match(/^\/(\w+)(?:@\w+)?\s*(.*)$/);
   if (cmd) {
     const c = cmd[1].toLowerCase(), arg = cmd[2].trim();
+    if (c === "start" && /^master_\d{6}$/.test(arg)) { // мастер нажал ссылку из CRM: привязываем его чат без кодов вручную
+      const ok = await bindOwner(db, tenantId, chatId, arg.slice(7), now);
+      await say(ok ? T.masterOk[l] : T.masterBad[l]);
+      return done(ok ? "master_bound" : "master_bad");
+    }
     if (c === "start") {
       idn.conversation_id = null; idn.state.flow = null;
       await ensureConversation();
@@ -249,9 +254,15 @@ export async function handleUpdate(db: Db, tenantId: string, upd: TgUpdate, call
 }
 
 /* ---------- Привязка чата мастера ---------- */
+/** Действующий код привязки или новый, если прежнего нет или он устарел */
+export async function ensureOwnerLinkCode(db: Db, tenantId: string, now = new Date()): Promise<string> {
+  const r = await one<{ link_code: string | null; link_code_expires: string | null }>(db, "SELECT link_code,link_code_expires FROM owner_channels WHERE tenant_id=?1", [tenantId]).catch(() => null);
+  if (r?.link_code && r.link_code_expires && new Date(r.link_code_expires).getTime() > now.getTime() + 5 * 60000) return r.link_code;
+  return makeOwnerLinkCode(db, tenantId, now);
+}
 export async function makeOwnerLinkCode(db: Db, tenantId: string, now = new Date()): Promise<string> {
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  await db.run("INSERT INTO owner_channels(tenant_id,link_code,link_code_expires,updated_at) VALUES (?1,?2,?3,?4) ON CONFLICT(tenant_id) DO UPDATE SET link_code=?2,link_code_expires=?3,updated_at=?4", [tenantId, code, new Date(now.getTime() + 15 * 60000).toISOString(), nowIso()]);
+  await db.run("INSERT INTO owner_channels(tenant_id,link_code,link_code_expires,updated_at) VALUES (?1,?2,?3,?4) ON CONFLICT(tenant_id) DO UPDATE SET link_code=?2,link_code_expires=?3,updated_at=?4", [tenantId, code, new Date(now.getTime() + 60 * 60000).toISOString(), nowIso()]);
   return code;
 }
 async function bindOwner(db: Db, tenantId: string, chatId: string, code: string, now: Date): Promise<boolean> {

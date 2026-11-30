@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { setup, NOW, key, person } from "./helpers";
 import { createBooking, getAvailability, ownerSetStatus } from "@/lib/booking";
-import { handleUpdate, makeOwnerLinkCode, pickChannel, getOwnerChannels, setOwnerChannels, type TgCall } from "@/lib/telegram";
+import { handleUpdate, makeOwnerLinkCode, ensureOwnerLinkCode, pickChannel, getOwnerChannels, setOwnerChannels, type TgCall } from "@/lib/telegram";
 import { runLifecycle } from "@/lib/lifecycle";
 import { runOwnerAlerts, setOwnerEmail } from "@/lib/owner-alerts";
 
@@ -129,6 +129,14 @@ describe("каналы писем", () => {
 });
 
 describe("уведомления мастеру в Telegram", () => {
+  it("привязка одним нажатием по ссылке из CRM: /start master_КОД", async () => {
+    const c = await setup(); const f = fake();
+    const code = await ensureOwnerLinkCode(c.db, c.tenantId, NOW);
+    expect(await ensureOwnerLinkCode(c.db, c.tenantId, NOW)).toBe(code);
+    expect(await T(c, msg(10090, `/start master_${code}`), f)).toBe("master_bound");
+    expect(await getOwnerChannels(c.db, c.tenantId)).toMatchObject({ telegram: 1, telegram_chat_id: "10090" });
+    expect(await T(c, msg(10091, "/start master_123456"), f)).toBe("master_bad");
+  });
   it("привязка по коду: верный код привязывает, неверный и повторный нет", async () => {
     const c = await setup(); const f = fake();
     const code = await makeOwnerLinkCode(c.db, c.tenantId, NOW);
