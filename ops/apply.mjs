@@ -91,7 +91,7 @@ else {
       if (cfg.telegram?.shortDescription) await tg("setMyShortDescription", { short_description: cfg.telegram.shortDescription });
       return "готово";
     });
-    writeFileSync(new URL("./telegram.generated.sql", import.meta.url), `INSERT INTO tenant_telegram(tenant_id,enabled,bot_username,updated_at) SELECT id,1,'${username.replace(/[^A-Za-z0-9_]/g, "")}',datetime('now') FROM tenants ON CONFLICT(tenant_id) DO UPDATE SET enabled=1,bot_username=excluded.bot_username,updated_at=excluded.updated_at;\n`);
+    writeFileSync(new URL("./telegram.generated.sql", import.meta.url), `INSERT INTO tenant_telegram(tenant_id,enabled,bot_username,updated_at) SELECT id,1,'${username.replace(/[^A-Za-z0-9_]/g, "")}',datetime('now') FROM tenants WHERE true ON CONFLICT(tenant_id) DO UPDATE SET enabled=1,bot_username=excluded.bot_username,updated_at=excluded.updated_at;\n`);
   }
 }
 
