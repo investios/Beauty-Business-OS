@@ -4,18 +4,19 @@ import { getDb } from "@/lib/db";
 import { compute } from "@/lib/consulting";
 import { accessLog, aiUsage, complaintRows, jobsSummary, listTenants, logAccess, serviceStats, tenantSettings, transcripts } from "@/lib/platform";
 import { formatLocal } from "@/lib/tz";
+import { usageSummary, usd } from "@/lib/ai-cost";
 import { runConsultantEval, saveOutboundAction } from "./actions";
 import { getOutbound, liveSendRequested } from "@/lib/transport";
 import { EVAL_BATCH, EVAL_CASES, evalResults } from "@/lib/consultant-eval";
 import PlatformLogout from "./Logout";
 export const dynamic = "force-dynamic";
 
-const TABS = [["overview", "Обзор"], ["dialogs", "Диалоги"], ["problems", "Жалобы и передачи"], ["services", "Услуги"], ["ai", "ИИ"], ["eval", "Проверка консультанта"], ["settings", "Настройки и задачи"], ["access", "Журнал доступа"]] as const;
+const TABS = [["overview", "Обзор"], ["dialogs", "Диалоги"], ["problems", "Жалобы и передачи"], ["services", "Услуги"], ["ai", "ИИ"], ["cost", "Расходы ИИ"], ["eval", "Проверка консультанта"], ["settings", "Настройки и задачи"], ["access", "Журнал доступа"]] as const;
 const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
 const fmt = (iso: string) => formatLocal(new Date(iso).getTime(), "ru");
 const title = (j: string) => { try { return (JSON.parse(j) as Record<string, string>).ru ?? j; } catch { return j; } };
 
-export default async function Platform({ searchParams }: { searchParams: Promise<{ t?: string; tab?: string; days?: string; m?: string }> }) {
+export default async function Platform({ searchParams }: { searchParams: Promise<{ t?: string; tab?: string; days?: string; m?: string; mk?: string; fx?: string }> }) {
   if (!(await platformAuthorized())) redirect("/platform/login");
   const sp = await searchParams;
   const db = await getDb();
@@ -54,6 +55,7 @@ export default async function Platform({ searchParams }: { searchParams: Promise
         {tab === "problems" && <Problems db={db} id={t.id} days={days} />}
         {tab === "services" && <Services db={db} id={t.id} days={days} />}
         {tab === "ai" && <Ai db={db} id={t.id} days={days} />}
+        {tab === "cost" && <Cost db={db} id={t.id} days={days} mk={Math.min(1000, Math.max(0, Number(sp.mk) || 0))} fx={Number(sp.fx) > 0 ? Number(sp.fx) : 0.86} tab={tab} />}
         {tab === "eval" && <Eval db={db} id={t.id} days={days} m={sp.m} />}
         {tab === "settings" && <Settings db={db} id={t.id} />}
         {tab === "access" && <Access db={db} />}
@@ -144,6 +146,48 @@ async function Ai({ db, id, days }: P) {
       <h3>О чём спрашивали</h3><ul className="plain">{li(u.intents)}</ul>
       <h3>Инструменты</h3><ul className="plain">{Object.entries(u.tools).map(([k, v]) => <li key={k}>{k}: {v.n} вызовов, успешных {v.ok}</li>)}</ul>
     </section>
+  );
+}
+
+async function Cost({ db, id, days, mk, fx, tab }: P & { mk: number; fx: number; tab: string }) {
+  const u = await usageSummary(db, id, days!);
+  const bill = u.micro * (1 + mk / 100), eur = (bill / 1e6) * fx;
+  const per = u.dialogs ? u.micro / u.dialogs : 0;
+  return (
+    <>
+      <section className="panel"><h2>Сколько потрачено на ИИ за {days} дн.</h2>
+        <div className="stats">
+          <div className="stat"><b>{usd(u.micro)}</b><span>себестоимость (OpenAI)</span></div>
+          <div className="stat"><b>{u.dialogs}</b><span>диалогов с ответом модели</span></div>
+          <div className="stat"><b>{u.calls}</b><span>вызовов модели</span></div>
+          <div className="stat"><b>{usd(per)}</b><span>в среднем на диалог</span></div>
+        </div>
+        <p className="hint">Токенов: на входе {u.tin.toLocaleString("ru")}, на выходе {u.tout.toLocaleString("ru")}. Считается по тарифам OpenAI за 1 млн токенов, число токенов берётся из ответа OpenAI. Проверить итог можно на platform.openai.com/usage.{u.estimated ? " Для части вызовов тариф модели неизвестен, взят тариф gpt-4.1-mini: цифра оценочная." : ""}</p>
+      </section>
+      <section className="panel"><h2>Сумма для счёта</h2>
+        <form method="get" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
+          <input type="hidden" name="t" value={id} /><input type="hidden" name="tab" value={tab} /><input type="hidden" name="days" value={days} />
+          <div className="field"><label htmlFor="mk">Наценка, %</label><input id="mk" name="mk" type="number" min={0} max={1000} defaultValue={mk} /></div>
+          <div className="field"><label htmlFor="fx">Курс: евро за 1 доллар</label><input id="fx" name="fx" type="number" step="0.01" min={0.1} defaultValue={fx} /></div>
+          <button className="btn btn-primary" type="submit">Пересчитать</button>
+        </form>
+        <p style={{ marginTop: 12 }}><b>К выставлению: {usd(bill)} ≈ €{eur.toFixed(2)}</b> (себестоимость {usd(u.micro)}, наценка {mk}%). Курс укажите актуальный на день счёта.</p>
+        <p><a className="btn" href={`/platform/export?t=${id}&kind=usage&days=${days}`}>Скачать все вызовы (CSV)</a></p>
+      </section>
+      <section className="panel"><h2>По месяцам</h2>
+        {Object.keys(u.byMonth).length === 0 ? <p className="hint">Вызовов платной модели пока не было.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>Месяц</th><th>Диалогов</th><th>Вызовов</th><th>Стоимость</th></tr></thead><tbody>
+          {Object.entries(u.byMonth).map(([m, v]) => <tr key={m}><td>{m}</td><td>{v.dialogs.size}</td><td>{v.calls}</td><td>{usd(v.micro)}</td></tr>)}
+        </tbody></table></div>}
+      </section>
+      <section className="panel"><h2>По дням</h2>
+        {Object.keys(u.byDay).length === 0 ? <p className="hint">Данных нет.</p> : <div style={{ overflowX: "auto" }}><table><thead><tr><th>День</th><th>Вызовов</th><th>Стоимость</th></tr></thead><tbody>
+          {Object.entries(u.byDay).reverse().map(([d, v]) => <tr key={d}><td>{d}</td><td>{v.calls}</td><td>{usd(v.micro)}</td></tr>)}
+        </tbody></table></div>}
+      </section>
+      <section className="panel"><h2>По моделям</h2>
+        <ul className="plain">{Object.entries(u.byModel).map(([k, v]) => <li key={k}>{k}: {v.calls} вызовов, {v.tin.toLocaleString("ru")} токенов на входе, {v.tout.toLocaleString("ru")} на выходе, {usd(v.micro)}</li>)}</ul>
+      </section>
+    </>
   );
 }
 

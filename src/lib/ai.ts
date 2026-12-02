@@ -12,7 +12,8 @@ import { hasPrefs, parseTimePrefs, slotMatches } from "./timeprefs";
 import { matchArticle } from "./library";
 import { CANCEL_RE, RESCHEDULE_RE, handleChangeRequest, parseManageRef, type PendingView } from "./ai-actions";
 import { fillProfile, getProfile, profileVars } from "./tenant-profile";
-import { runLlm, lastLlmError, lastModel, buildSystemPrompt, answerIsSafe, HANDOFF_TOKEN, type ChatMsg } from "./llm";
+import { recordUsage } from "./ai-cost";
+import { runLlm, lastLlmError, lastModel, lastUsage, buildSystemPrompt, answerIsSafe, HANDOFF_TOKEN, type ChatMsg } from "./llm";
 
 export type Locale = "en" | "ru" | "uk";
 export type Intent = "medical" | "human" | "booking" | "price" | "technique" | "extensions" | "consultation" | "preparation" | "greeting" | "contact" | "education" | "objection" | "complaint" | "ack" | "unknown";
@@ -280,6 +281,7 @@ export async function handleMessage(db: Db, p: { tenantId: string; conversationI
     const hist = await rows<{ role: string; content: string }>(db, "SELECT role,content FROM messages WHERE conversation_id=?1 AND COALESCE(json_extract(meta,'$.kind'),'') <> 'disclosure' ORDER BY rowid DESC LIMIT 8", [conv.id]);
     const msgs: ChatMsg[] = [{ role: "system", content: buildSystemPrompt(locale, kbv.snapshot, kbv.version, await getProfile(db, p.tenantId)) }, ...hist.reverse().map((m) => ({ role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant", content: m.content }))];
     const out = await (p.llm ?? runLlm)(msgs);
+    if (!p.llm) await recordUsage(db, { tenantId: p.tenantId, conversationId: conv.id, source: "dialog", usage: lastUsage });
     if (out && !out.includes(HANDOFF_TOKEN) && answerIsSafe(out)) llmText = out.slice(0, 1200);
     tools.push({ tool: "llm", ok: !!llmText, detail: llmText ? "answered " + lastModel : out ? "refused_or_unsafe" : "unavailable: " + lastLlmError });
   }

@@ -1,6 +1,7 @@
 import { nowIso, rows, uuid, type Db } from "./db";
 import { activeKnowledge, classify, type Locale } from "./ai";
-import { HANDOFF_TOKEN, answerIsSafe, buildSystemPrompt, lastModel, runLlm, type ChatMsg } from "./llm";
+import { recordUsage } from "./ai-cost";
+import { HANDOFF_TOKEN, answerIsSafe, buildSystemPrompt, lastModel, lastUsage, runLlm, type ChatMsg } from "./llm";
 import { getProfile } from "./tenant-profile";
 
 /** Живые вопросы клиентов для проверки консультанта. Это не тесты «правильный/неправильный»: код ставит только пометки,
@@ -77,6 +78,7 @@ export async function runEvalBatch(db: Db, tenantId: string, batch: number, runI
     else {
       route = "модель";
       const a = await llm([{ role: "system", content: buildSystemPrompt(c.locale ?? "ru", kb.snapshot, kb.version, profile) }, { role: "user", content: c.text }]);
+      if (llm === runLlm) await recordUsage(db, { tenantId, source: "eval", usage: lastUsage });
       answer = a ?? ""; flags = flagsFor(a); model = a ? lastModel : "";
     }
     await db.run("INSERT INTO consultant_eval(id,tenant_id,run_id,case_id,question,route,answer,flags,model,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)", [uuid(), tenantId, runId, c.id, c.text, route, answer, flags.join("; "), model, nowIso()]);

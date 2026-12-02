@@ -12,26 +12,30 @@ export const HANDOFF_TOKEN = "[[HANDOFF]]";
 /** Вызов модели. Порядок: платная модель (OpenAI или Claude), если в секретах есть ключ; иначе или при сбое Cloudflare Workers AI.
  *  Если ничего не ответило, возвращается null, и работает сценарный движок. Ключи лежат только в секретах Worker. */
 export let lastLlmError = "";
+import type { Usage } from "./ai-cost";
+/** Расход последнего вызова платной модели: читается сразу после runLlm и пишется в учёт (ai_usage) */
+export let lastUsage: Usage | null = null;
 const timeout = (ms: number) => new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms));
 
 async function paidLlm(messages: ChatMsg[]): Promise<string | null> {
+  lastUsage = null;
   const openai = process.env.OPENAI_API_KEY, claude = process.env.ANTHROPIC_API_KEY;
   try {
     if (openai) {
       const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
       const r = await Promise.race([fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${openai}`, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: 450, temperature: 0.6 }) }), timeout(25000)]);
-      const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+      const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string } };
       const out = j.choices?.[0]?.message?.content?.trim();
-      if (out) { lastModel = `openai:${model}`; return out; }
+      if (out) { lastModel = `openai:${model}`; lastUsage = { provider: "openai", model, tokensIn: j.usage?.prompt_tokens ?? 0, tokensOut: j.usage?.completion_tokens ?? 0 }; return out; }
       lastLlmError = `openai_${r.status}: ${j.error?.message ?? "empty"}`.slice(0, 200);
     } else if (claude) {
       const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
       const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
       const chat = messages.filter((m) => m.role !== "system");
       const r = await Promise.race([fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": claude, "anthropic-version": "2023-06-01", "Content-Type": "application/json" }, body: JSON.stringify({ model, system, messages: chat, max_tokens: 450 }) }), timeout(25000)]);
-      const j = (await r.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
+      const j = (await r.json()) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number }; error?: { message?: string } };
       const out = j.content?.filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-      if (out) { lastModel = `anthropic:${model}`; return out; }
+      if (out) { lastModel = `anthropic:${model}`; lastUsage = { provider: "anthropic", model, tokensIn: j.usage?.input_tokens ?? 0, tokensOut: j.usage?.output_tokens ?? 0 }; return out; }
       lastLlmError = `anthropic_${r.status}: ${j.error?.message ?? "empty"}`.slice(0, 200);
     }
   } catch (e) { lastLlmError = String((e as Error)?.message ?? e).slice(0, 200); }
@@ -39,6 +43,7 @@ async function paidLlm(messages: ChatMsg[]): Promise<string | null> {
 }
 
 export async function runLlm(messages: ChatMsg[]): Promise<string | null> {
+  lastUsage = null;
   const paid = await paidLlm(messages);
   if (paid) return paid;
   try {
