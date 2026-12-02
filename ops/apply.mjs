@@ -73,10 +73,13 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
 // Живой ИИ-консультант: платная модель подключается сама, как только в секретах GitHub появится OPENAI_API_KEY (или ANTHROPIC_API_KEY)
-for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) {
-  if (process.env[k]) await step(`Секрет ${k} (ИИ-консультант)`, async () => { await setSecret(k, process.env[k]); return "записан"; });
-}
-if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) log("• ИИ: платный ключ не добавлен, консультант отвечает через Cloudflare Workers AI");
+const openaiKey = process.env.OPENAI_API_KEY || process.env.ALISA_OPENAI_API_KEY || "";
+if (openaiKey) await step("Секрет OPENAI_API_KEY (ИИ-консультант)", async () => {
+  if (!openaiKey.startsWith("sk-")) throw new Error("значение секрета не похоже на ключ OpenAI (ключ начинается с sk-). Проверьте, что в поле Secret вставлен сам ключ, а не его название");
+  await setSecret("OPENAI_API_KEY", openaiKey); return "записан";
+});
+if (process.env.ANTHROPIC_API_KEY) await step("Секрет ANTHROPIC_API_KEY", async () => { await setSecret("ANTHROPIC_API_KEY", process.env.ANTHROPIC_API_KEY); return "записан"; });
+if (!openaiKey && !process.env.ANTHROPIC_API_KEY) log("• ИИ: платный ключ не добавлен, консультант отвечает через Cloudflare Workers AI");
 
 // Telegram: бот подключается сам, как только в секретах GitHub появится TELEGRAM_BOT_TOKEN
 const TG = process.env.TELEGRAM_BOT_TOKEN;
