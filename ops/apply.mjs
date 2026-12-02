@@ -72,6 +72,12 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
   await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
+// Живой ИИ-консультант: платная модель подключается сама, как только в секретах GitHub появится OPENAI_API_KEY (или ANTHROPIC_API_KEY)
+for (const k of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"]) {
+  if (process.env[k]) await step(`Секрет ${k} (ИИ-консультант)`, async () => { await setSecret(k, process.env[k]); return "записан"; });
+}
+if (!process.env.OPENAI_API_KEY && !process.env.ANTHROPIC_API_KEY) log("• ИИ: платный ключ не добавлен, консультант отвечает через Cloudflare Workers AI");
+
 // Telegram: бот подключается сам, как только в секретах GitHub появится TELEGRAM_BOT_TOKEN
 const TG = process.env.TELEGRAM_BOT_TOKEN;
 if (!TG) log("• Telegram: токен бота ещё не добавлен (секрет TELEGRAM_BOT_TOKEN), шаг пропущен");

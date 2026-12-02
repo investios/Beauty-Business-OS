@@ -2,6 +2,9 @@ import { getServiceRebook, rebookDays } from "@/lib/service-rebook";
 import { nowIso, one, rows, uuid, auditStmt, type Db } from "./db";
 import { MockTransport, getTransportFor, liveSendRequested, type MessageTransport } from "./transport";
 import { SITE_URL } from "./seo";
+import { greeting, visitParts } from "./voice";
+import { getProfile, profileVars } from "./tenant-profile";
+import type { Loc } from "./i18n";
 import { IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "./lifecycle-templates";
 import { isSuppressed } from "./suppression";
 import { recordDelivery } from "./delivery";
@@ -100,16 +103,20 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     if (await isSuppressed(db, tenantId, c.contact, !!IS_MARKETING[j.kind])) { await finish("cancelled", "skipped", { reason: "suppressed" }); await recordDelivery(db, tenantId, j.id, "suppressed"); continue; }
     if (j.kind !== "booking_confirmation" && !testMode && inQuietHours(o.nowMs)) { res.waiting++; continue; } // подождёт утра (в тестовом режиме и для подтверждения записи тихих часов нет)
     const loc = c.appt_locale || c.preferred_locale || "en";
-    const base = { name: c.name, salon: c.salon, service: c.title_i18n?.[loc] ?? c.title_i18n?.en ?? "", when: formatLocal(startMs(c.start_at), loc) };
+    const lc: Loc = loc === "ru" || loc === "uk" ? loc : "en";
+    const pv = profileVars(await getProfile(db, tenantId), lc), gr = greeting(o.nowMs, lc), vp = visitParts(startMs(c.start_at), lc);
+    const base = { name: c.name, salon: c.salon, service: c.title_i18n?.[loc] ?? c.title_i18n?.en ?? "", when: formatLocal(startMs(c.start_at), loc),
+      part: gr.part, partLc: gr.partLc, on: vp.on, date: vp.date, time: vp.time, master: pv.master, master_gen: pv.master_gen, master_dat: pv.master_dat, master_ins: pv.master_ins, bookUrl: `${SITE_URL}/${lc}` };
+    const seed = c.client_id;
     // Живая отправка только через getTransportFor (несколько замков и тестовый список), иначе имитация
     const code = j.kind === "referral_invite" ? await referralCode(db, tenantId, c.client_id) : null;
     if (j.kind === "referral_invite" && !code) { await finish("cancelled", "skipped", { reason: "no_referral_code" }); continue; }
-    const preview = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK, refUrl: "[личная ссылка]" });
+    const preview = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK, refUrl: "[личная ссылка]", bookUrl: "[ссылка на запись]" }, seed);
     const tf = !o.send ? { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined }
       : route.channel === "telegram" ? { transport: await telegramTransportFor(db, tenantId), from: undefined, replyTo: undefined }
       : await getTransportFor(db, tenantId, route.to);
-    const real = tf.transport.name === "resend" || tf.transport.name === "telegram" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }) : preview;
-    const out = await tf.transport.send({ tenantId, to: route.to, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo });
+    const real = tf.transport.name === "resend" || tf.transport.name === "telegram" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }, seed) : preview;
+    const out = await tf.transport.send({ tenantId, to: route.to, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo, buttons: replyButtons(j.kind) });
     if (out.status === "sent") { await recordDelivery(db, tenantId, j.id, "sent", out.providerId); await finish("sent", "sent", { locale: loc, subject: preview.subject, body: preview.body }); }
     else if (out.status === "failed") { await recordDelivery(db, tenantId, j.id, "failed", out.error); await finish("failed", "failed", { locale: loc, error: out.error ?? "delivery_failed" }); }
     else await finish("not_configured", "simulated", { locale: loc, subject: preview.subject, body: preview.body, ...(o.send && liveSendRequested() && out.blockedBy ? { reason: out.blockedBy } : {}) });
@@ -117,3 +124,7 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
   await db.batch([auditStmt(tenantId, "owner", "lifecycle.run", o.send ? "send" : "simulation", { jobs: jobs.length, ...res })]);
   return res;
 }
+
+/** Кнопки ответа в Telegram: «как ощущения» (1–3) и оценка визита (1–5). В письме клиент отвечает цифрой. */
+const replyButtons = (kind: string) => kind === "followup" ? [{ label: "1", data: "f:1" }, { label: "2", data: "f:2" }, { label: "3", data: "f:3" }]
+  : kind === "review_request" ? [1, 2, 3, 4, 5].map((n) => ({ label: String(n), data: `r:${n}` })) : undefined;

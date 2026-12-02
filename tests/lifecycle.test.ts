@@ -70,7 +70,7 @@ describe("пробный прогон", () => {
     const m = await msgs(c);
     const f = m.find((x) => x.kind === "followup")!;
     expect(f.mode).toBe("simulated"); expect(f.status).toBe("not_configured"); expect(f.locale).toBe("ru");
-    expect(f.body).toContain("Test Client 1"); expect(f.body).toContain("Спасибо");
+    expect(f.body).toContain("Test Client 1"); expect(f.body).toContain("Выберите кнопку или ответьте цифрой");
     expect(deliverEmail).not.toHaveBeenCalled();
   });
   it("повторный запуск ничего не обрабатывает дважды", async () => {

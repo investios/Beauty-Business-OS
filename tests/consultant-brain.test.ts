@@ -28,7 +28,7 @@ describe("обученный консультант: модель отвечае
     const r = await run(c, "Сколько стоит наращивание?", async () => { called++; return "Цена зависит от длины и объёма волос, поэтому честно назвать её можно после осмотра."; });
     expect(called).toBe(1); expect(r.engine).toBe("llm-demo");
     expect(r.message).toContain("после осмотра");
-    expect(r.message).toContain("Показать свободное время");
+    expect(r.message).toContain("покажу свободное время");
     const r2 = await run(c, "Это слишком дорого", async () => "Понимаю. Что смущает больше: сумма или сомнение в результате?");
     expect(r2.engine).toBe("llm-demo"); expect(r2.requiresHuman).toBe(false);
   });

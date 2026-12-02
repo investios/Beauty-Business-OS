@@ -23,7 +23,7 @@ describe("профиль мастера", () => {
     expect(b.message).toContain("мастера");
     expect((await saveProfile(c.db, c.tenantB, { masterName: "Анна", masterNameLatin: "Anna", studioName: "Anna Hair", city: "Варшава" })).ok).toBe(true);
     const b2 = await startConversation(c.db, { tenantId: c.tenantB, locale: "ru" });
-    expect(b2.message).toContain("студии Анны"); expect(b2.message).toContain("передам Анне");
+    expect(b2.message).toContain("студии Анны"); expect(b2.message).toContain("передаю Анне");
     const bEn = await startConversation(c.db, { tenantId: c.tenantB, locale: "en" });
     expect(bEn.message).toContain("Anna's studio");
     expect(a.message).not.toContain("Анн");

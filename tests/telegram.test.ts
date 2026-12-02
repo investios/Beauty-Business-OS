@@ -38,16 +38,16 @@ describe("бот Telegram: общение и запись", () => {
     const c = await setup(); const f = fake();
     const kbd = await toSlotButton(c, f, 1005);
     await T(c, tap(1005, "o:0", kbd), f);
-    expect(f.last().text).toMatch(/обращаться/);
+    expect(f.last().text).toMatch(/называть/);
     await T(c, tap(1005, "n:u"), f);
-    expect(f.last().text).toMatch(/email/i);
+    expect(f.last().text).toMatch(/почту|email/i);
     await T(c, msg(1005, "не email"), f);
-    expect(f.last().text).toMatch(/не похоже/);
+    expect(f.last().text).toMatch(/в адресе что-то потерялось/);
     await T(c, msg(1005, "Anna@Example.com"), f);
     expect(f.last().text).toMatch(/согласие/);
     await T(c, tap(1005, "k:y"), f);
     await T(c, tap(1005, "m:y"), f);
-    expect(f.last().text).toMatch(/Записала вас/);
+    expect(f.last().text).toMatch(/вы у .+|вы записаны/);
     expect(f.last().text).toMatch(/почту/);
     const cl = await c.db.all<{ name: string; contact: string }>("SELECT name,contact FROM clients");
     expect(cl).toEqual([{ name: "Анна", contact: "anna@example.com" }]);
@@ -64,7 +64,7 @@ describe("бот Telegram: общение и запись", () => {
     expect((await c.db.all("SELECT purpose FROM consents")).map((x: any) => x.purpose)).toEqual(["service"]);
     const g = fake(); kbd = await toSlotButton(c, g, 1007);
     await T(c, tap(1007, "o:1", kbd), g); await T(c, tap(1007, "n:u"), g); await T(c, tap(1007, "e:skip"), g); await T(c, tap(1007, "k:n"), g);
-    expect(g.last().text).toMatch(/Без согласия/);
+    expect(g.last().text).toMatch(/Без этого записать/);
     expect(await c.db.all("SELECT 1 FROM clients")).toHaveLength(1);
   });
   it("«перенести» от известного клиента: ссылку управления подставляет сам бот", async () => {

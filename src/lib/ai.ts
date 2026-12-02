@@ -1,3 +1,4 @@
+import { greeting } from "./voice";
 import { isMasterBusy } from "./master-state";
 import { getPolicies } from "./policies";
 import { addToWaitlist } from "./waitlist";
@@ -81,14 +82,14 @@ export function classify(text: string): Intent[] {
 /* ---------- тексты интерфейса диалога (не факты о мастере) ---------- */
 const T = {
   disclosure: {
-    en: "Hello! I'm the AI consultant of {master}'s studio: your hair expert on extensions, hair health and recovery. I answer from knowledge approved by {master} and based on reliable medical sources, so ask me anything. I can suggest a solution, show real free times, and pass anything complex to {master}. I am not a doctor, so I cannot diagnose.",
-    ru: "Здравствуйте! Я ИИ-консультант студии {master_gen}: ваш эксперт по наращиванию, здоровью и восстановлению волос. Отвечаю по знаниям, которые утвердила {master} и которые опираются на проверенные медицинские источники, поэтому спрашивайте о чём угодно. Подскажу решение, покажу реальное свободное время, а сложное передам {master_dat}. Я не врач и диагнозов не ставлю.",
-    uk: "Вітаю! Я ШІ-консультант студії {master_gen}: ваш експерт з нарощування, здоров'я та відновлення волосся. Відповідаю за знаннями, які затвердила {master} і які спираються на перевірені медичні джерела, тож питайте про що завгодно. Підкажу рішення, покажу реальний вільний час, а складне передам {master_dat}. Я не лікар і діагнозів не ставлю.",
+    en: "{part}! I'm Alice, the digital administrator of {master}'s studio. I'm an AI assistant: I answer from the knowledge {master} has approved, show real free times and book you in, and I pass anything personal or complex to {master}. I'm not a doctor and I don't diagnose. Where shall we start?",
+    ru: "{part}! Я Алиса, цифровой администратор студии {master_gen}. Я ИИ-ассистент: отвечаю по знаниям, которые утвердила {master}, показываю реальное свободное время и записываю, а всё личное и сложное передаю {master_dat}. Я не врач и диагнозов не ставлю. С чего начнём?",
+    uk: "{part}! Я Аліса, цифровий адміністратор студії {master_gen}. Я ШІ-асистент: відповідаю за знаннями, які затвердила {master}, показую реальний вільний час і записую, а все особисте та складне передаю {master_dat}. Я не лікар і діагнозів не ставлю. З чого почнемо?",
   },
   complaint: {
     en: "I'm sorry the result isn't what you expected, and thank you for telling us. I've passed this to the specialist so it gets looked at personally. Please tell me when the procedure was done and what exactly is wrong, and leave a phone number or email so they can reach you.",
-    ru: "Мне жаль, что результат не оправдал ожиданий, и спасибо, что написали. Я передал это мастеру, чтобы разобрались лично. Расскажите, когда была процедура и что именно не так, и оставьте телефон или почту, чтобы с вами связались.",
-    uk: "Мені шкода, що результат не виправдав очікувань, і дякую, що написали. Я передав це майстру, щоб розібралися особисто. Розкажіть, коли була процедура і що саме не так, і залиште телефон або пошту, щоб із вами зв'язалися.",
+    ru: "Мне жаль, что результат не оправдал ожиданий, и спасибо, что написали. Я передала это мастеру, чтобы разобрались лично. Расскажите, когда была процедура и что именно не так, и оставьте телефон или почту, чтобы с вами связались.",
+    uk: "Мені шкода, що результат не виправдав очікувань, і дякую, що написали. Я передала це майстру, щоб розібралися особисто. Розкажіть, коли була процедура і що саме не так, і залиште телефон або пошту, щоб із вами зв'язалися.",
   },
   ack: { en: "Alright. If any questions come up, just write.", ru: "Хорошо. Если появятся вопросы, пишите.", uk: "Добре. Якщо з'являться питання, пишіть." },
   objExpensive: {
@@ -102,9 +103,9 @@ const T = {
     uk: "Звісно, таке рішення краще не ухвалювати нашвидкуруч. Якщо з'являться питання про догляд чи безпеку для вашого волосся, пишіть, відповім. Коли будете готові, підберемо час.",
   },
   objCheaper: {
-    en: "Comparing is perfectly normal. The price of extensions depends on the material, the number of bonds and how it's matched to your hair, so it's worth comparing like with like. Would you like me to tell you what to look at for a fair comparison?",
-    ru: "Сравнивать нормально. Цена наращивания зависит от материала, количества капсул и того, как подобрано под ваши волосы, поэтому важно сравнивать одно с одним. Рассказать, на что смотреть, чтобы сравнение было честным?",
-    uk: "Порівнювати нормально. Ціна нарощування залежить від матеріалу, кількості капсул і того, як підібрано під ваше волосся, тому важливо порівнювати одне з одним. Розповісти, на що дивитися, щоб порівняння було чесним?",
+    en: "Comparing is perfectly normal. The price of extensions depends on the material, the number of bonds and how it's matched to your hair, so it's worth comparing like with like. Here is what to look at for a fair comparison: the material, the number of bonds and how it is matched to your hair. At a consultation the specialist will show how it adds up in your case.",
+    ru: "Сравнивать нормально. Цена наращивания зависит от материала, количества капсул и того, как подобрано под ваши волосы, поэтому важно сравнивать одно с одним. Вот на что смотреть, чтобы сравнение было честным: материал, количество капсул и подбор под ваши волосы. На консультации мастер покажет, как это складывается именно у вас.",
+    uk: "Порівнювати нормально. Ціна нарощування залежить від матеріалу, кількості капсул і того, як підібрано під ваше волосся, тому важливо порівнювати одне з одним. Ось на що дивитися, щоб порівняння було чесним: матеріал, кількість капсул і підбір під ваше волосся. На консультації майстер покаже, як це складається саме у вас.",
   },
   objFear: {
     en: "That worry is reasonable: any method puts some load on your own hair, and a lot depends on how it's matched, the weight and the care. That's why the specialist first looks at your hair and tells you honestly whether extensions suit you. What are your hair like now: thin, coloured, anything bothering you?",
@@ -116,18 +117,18 @@ const T = {
   slotsPick: { en: "Choose a time and I'll take you to the booking step.", ru: "Выберите время, и я перейду к оформлению записи.", uk: "Оберіть час, і я перейду до оформлення запису." },
   noSlots: { en: "I can't see free times for that request right now. Leave a phone number or email and I'll put you on the waiting list and pass this to the specialist: you will be contacted if a time opens up.", ru: "Сейчас я не вижу свободного времени по этому запросу. Оставьте телефон или почту: я внесу вас в лист ожидания и передам мастеру, с вами свяжутся, если время освободится.", uk: "Зараз я не бачу вільного часу за цим запитом. Залиште телефон або пошту: я внесу вас до листа очікування й передам майстру, з вами зв'яжуться, якщо час звільниться." },
   waitAdded: { en: "You are on the waiting list.", ru: "Вы в листе ожидания.", uk: "Ви в листі очікування." },
-  consultQ: { en: "Would you like to see free times for a consultation?", ru: "Показать свободное время для консультации?", uk: "Показати вільний час для консультації?" },
+  consultQ: { en: "To give you an honest figure, the specialist needs to see your hair first. Write “book” and I will show the free times for a consultation.", ru: "Чтобы назвать честную цифру, мастеру нужно сначала увидеть ваши волосы. Напишите «записаться», и я покажу свободное время для консультации.", uk: "Щоб назвати чесну цифру, майстру потрібно спершу побачити ваше волосся. Напишіть «записатися», і я покажу вільний час для консультації." },
   medical: {
     en: "I'm an AI assistant and can't assess symptoms or give medical advice. I've passed your message to the specialist. If you feel unwell or it's urgent, please contact a medical professional. Please leave a phone number or email so the specialist can reach you.",
-    ru: "Я ИИ-ассистент и не могу оценивать симптомы или давать медицинские советы. Я передал ваше сообщение мастеру. Если вам плохо или это срочно, обратитесь к врачу. Оставьте телефон или почту, чтобы мастер мог с вами связаться.",
-    uk: "Я ШІ-асистент і не можу оцінювати симптоми чи давати медичні поради. Я передав ваше повідомлення майстру. Якщо вам погано або це терміново, зверніться до лікаря. Залиште телефон або пошту, щоб майстер міг зв'язатися з вами.",
+    ru: "Я ИИ-ассистент и не могу оценивать симптомы или давать медицинские советы. Я передала ваше сообщение мастеру. Если вам плохо или это срочно, обратитесь к врачу. Оставьте телефон или почту, чтобы мастер мог с вами связаться.",
+    uk: "Я ШІ-асистент і не можу оцінювати симптоми чи давати медичні поради. Я передала ваше повідомлення майстру. Якщо вам погано або це терміново, зверніться до лікаря. Залиште телефон або пошту, щоб майстер міг зв'язатися з вами.",
   },
   human: {
     en: "Of course. I've passed this to the specialist. Please leave a phone number or email so they can reach you.",
-    ru: "Конечно. Я передал это мастеру. Оставьте телефон или почту, чтобы он мог с вами связаться.",
-    uk: "Звісно. Я передав це майстру. Залиште телефон або пошту, щоб він міг зв'язатися з вами.",
+    ru: "Конечно. Я передала это мастеру. Оставьте телефон или почту, чтобы он мог с вами связаться.",
+    uk: "Звісно. Я передала це майстру. Залиште телефон або пошту, щоб він міг зв'язатися з вами.",
   },
-  vipUrgent: { en: "I have passed your urgent request to the specialist. She will suggest a time herself.", ru: "Передал вашу срочную просьбу мастеру. Время предложит она сама.", uk: "Передав ваше термінове прохання майстру. Час запропонує вона сама." },
+  vipUrgent: { en: "I have passed your urgent request to the specialist. She will suggest a time herself.", ru: "Передала вашу срочную просьбу мастеру. Время предложит она сама.", uk: "Передала ваше термінове прохання майстру. Час запропонує вона сама." },
   busy: {
     en: "The specialist is with a client right now and will reply as soon as she is free.",
     ru: "Мастер сейчас на процедуре и ответит, как только освободится.",
@@ -135,10 +136,10 @@ const T = {
   },
   unknown: {
     en: "I don't have approved information on that, and I don't want to guess. I've passed your question to the specialist. Please leave a phone number or email so they can answer you.",
-    ru: "Утверждённой информации по этому вопросу у меня нет, и гадать я не хочу. Я передал ваш вопрос мастеру. Оставьте телефон или почту, чтобы он мог вам ответить.",
-    uk: "Затвердженої інформації з цього питання у мене немає, і гадати я не хочу. Я передав ваше питання майстру. Залиште телефон або пошту, щоб він міг вам відповісти.",
+    ru: "Утверждённой информации по этому вопросу у меня нет, и гадать я не хочу. Я передала ваш вопрос мастеру. Оставьте телефон или почту, чтобы он мог вам ответить.",
+    uk: "Затвердженої інформації з цього питання у мене немає, і гадати я не хочу. Я передала ваше питання майстру. Залиште телефон або пошту, щоб він міг вам відповісти.",
   },
-  contactSaved: { en: "Thank you, I've added your contact to the request. The specialist will reply.", ru: "Спасибо, я добавил ваш контакт к обращению. Мастер ответит.", uk: "Дякую, я додав ваш контакт до звернення. Майстер відповість." },
+  contactSaved: { en: "Thank you, I've added your contact to the request. The specialist will reply.", ru: "Спасибо, я добавила ваш контакт к обращению. Мастер ответит.", uk: "Дякую, я додала ваш контакт до звернення. Майстер відповість." },
   contactNoCase: { en: "Thanks. To book a time, choose a free slot on the booking page, or ask me for free times.", ru: "Спасибо. Чтобы записаться, выберите свободное время на странице записи или попросите меня показать время.", uk: "Дякую. Щоб записатися, оберіть вільний час на сторінці запису або попросіть мене показати час." },
   greeting: { en: "How can I help? You can ask about the consultation, the services or free times.", ru: "Чем могу помочь? Можно спросить про консультацию, услуги или свободное время.", uk: "Чим можу допомогти? Можна запитати про консультацію, послуги або вільний час." },
   eduIntro: { en: "This is general educational information, not a diagnosis.", ru: "Это общая образовательная информация, а не диагноз.", uk: "Це загальна освітня інформація, а не діагноз." },
@@ -166,7 +167,7 @@ export async function startConversation(db: Db, p: { tenantId: string; locale: L
   const convId = uuid();
   await db.run("INSERT INTO conversations(id,tenant_id,locale,channel,source,created_at) VALUES (?1,?2,?3,?4,?5,?6)", [convId, p.tenantId, p.locale, p.channel ?? "website", js(p.source ?? {}), nowIso()]);
   const c = { id: convId };
-  const text = fillProfile(T.disclosure[p.locale], profileVars(await getProfile(db, p.tenantId), p.locale));
+  const text = fillProfile(T.disclosure[p.locale], profileVars(await getProfile(db, p.tenantId), p.locale)).replace("{part}", greeting(Date.now(), p.locale).part);
   await db.run("INSERT INTO messages(id,conversation_id,role,content,knowledge_version,meta,created_at) VALUES (?1,?2,'assistant',?3,?4,?5,?6)", [uuid(), c.id, text, kb.version, js({ kind: "disclosure" }), nowIso()]);
   return { conversationId: c.id, message: text };
 }
@@ -178,7 +179,7 @@ async function greetOnce(db: Db, tenantId: string, convId: string, locale: Local
   return HELLO[locale](who.firstName);
 }
 
-async function handoff(db: Db, tenantId: string, conversationId: string, reason: string, userText: string): Promise<string> {
+export async function handoff(db: Db, tenantId: string, conversationId: string, reason: string, userText: string): Promise<string> {
   const existing = await one<{ id: string }>(db, "SELECT id FROM handoffs WHERE conversation_id=?1 AND status='open' ORDER BY rowid DESC LIMIT 1", [conversationId]);
   if (existing) return existing.id;
   const msgs = await rows<{ role: string; content: string }>(db, "SELECT role,content FROM messages WHERE conversation_id=?1 AND COALESCE(json_extract(meta,'$.kind'),'') <> 'disclosure' ORDER BY rowid DESC LIMIT 4", [conversationId]);

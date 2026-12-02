@@ -9,20 +9,49 @@ export const MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/mistrala
 export let lastModel = "";
 export const HANDOFF_TOKEN = "[[HANDOFF]]";
 
-/** Вызов модели Cloudflare Workers AI (привязка AI). Если привязки нет или сбой — null, и работает сценарный движок. */
+/** Вызов модели. Порядок: платная модель (OpenAI или Claude), если в секретах есть ключ; иначе или при сбое Cloudflare Workers AI.
+ *  Если ничего не ответило, возвращается null, и работает сценарный движок. Ключи лежат только в секретах Worker. */
 export let lastLlmError = "";
+const timeout = (ms: number) => new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms));
+
+async function paidLlm(messages: ChatMsg[]): Promise<string | null> {
+  const openai = process.env.OPENAI_API_KEY, claude = process.env.ANTHROPIC_API_KEY;
+  try {
+    if (openai) {
+      const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+      const r = await Promise.race([fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: `Bearer ${openai}`, "Content-Type": "application/json" }, body: JSON.stringify({ model, messages, max_tokens: 450, temperature: 0.6 }) }), timeout(25000)]);
+      const j = (await r.json()) as { choices?: { message?: { content?: string } }[]; error?: { message?: string } };
+      const out = j.choices?.[0]?.message?.content?.trim();
+      if (out) { lastModel = `openai:${model}`; return out; }
+      lastLlmError = `openai_${r.status}: ${j.error?.message ?? "empty"}`.slice(0, 200);
+    } else if (claude) {
+      const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+      const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+      const chat = messages.filter((m) => m.role !== "system");
+      const r = await Promise.race([fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": claude, "anthropic-version": "2023-06-01", "Content-Type": "application/json" }, body: JSON.stringify({ model, system, messages: chat, max_tokens: 450 }) }), timeout(25000)]);
+      const j = (await r.json()) as { content?: { type: string; text?: string }[]; error?: { message?: string } };
+      const out = j.content?.filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+      if (out) { lastModel = `anthropic:${model}`; return out; }
+      lastLlmError = `anthropic_${r.status}: ${j.error?.message ?? "empty"}`.slice(0, 200);
+    }
+  } catch (e) { lastLlmError = String((e as Error)?.message ?? e).slice(0, 200); }
+  return null;
+}
+
 export async function runLlm(messages: ChatMsg[]): Promise<string | null> {
+  const paid = await paidLlm(messages);
+  if (paid) return paid;
   try {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
     const ctx = await getCloudflareContext({ async: true });
     const ai = (ctx.env as unknown as { AI?: { run: (m: string, p: unknown) => Promise<unknown> } }).AI;
-    if (!ai) { lastLlmError = "no AI binding"; return null; }
+    if (!ai) { lastLlmError = lastLlmError || "no AI binding"; return null; }
     let out = "";
     for (const model of MODELS) {
       try {
         const res = (await Promise.race([
-          ai.run(model, { messages, max_tokens: 420, temperature: 0.3 }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 25000)),
+          ai.run(model, { messages, max_tokens: 420, temperature: 0.4 }),
+          timeout(25000),
         ])) as { response?: string; choices?: { message?: { content?: string } }[] };
         out = (res?.response ?? res?.choices?.[0]?.message?.content ?? "").trim();
         if (out) { lastModel = model; break; }
@@ -40,7 +69,8 @@ export function buildSystemPrompt(locale: Locale, approved: ApprovedItem[] = [],
   const ok = approved.filter((a) => a.locale === locale).map((a) => `- ${a.title}: ${a.answer}`).join("\n");
   const lib = ARTICLES.map((a) => `- ${a.slug}: ${a.aiSummary[locale]} (ссылка /${locale}/library/${a.slug}; статья ${a.status === "approved" ? "утверждена" : "на утверждении у мастера"})`).join("\n");
   const pack = profile.referencePack ? REFERENCE_PACKS[profile.referencePack] : undefined;
-  return `РОЛЬ. Ты ИИ-консультант студии ${v.studio}${v.city ? ` (${v.city})` : ""}: наращивание волос, здоровье и восстановление волос, уход. Мастера зовут ${v.master}. Ты НЕ человек и не ${v.master}; если спросят, скажи, что ты ИИ-ассистент студии, отвечающий по информации, которую утверждает мастер.
+  return `РОЛЬ. Ты Алиса, цифровой администратор студии ${v.studio}${v.city ? ` (${v.city})` : ""}: наращивание волос, здоровье и восстановление волос, уход. Мастера зовут ${v.master}. Ты женского рода (пиши «передала», «записала»). Ты ИИ-ассистент, не человек и не ${v.master}: если спросят, скажи это просто и тепло и добавь, что отвечаешь по знаниям, которые утверждает мастер, а личное передаёшь ей.
+ХАРАКТЕР. Тёплая, внимательная, чуть озорная, без сюсюканья и штампов. Забота видна в деталях: ты помнишь, что человек уже сказал, называешь его по имени, если оно известно, подстраиваешься под тон (коротко, если пишут коротко; подробнее, если человек сомневается). Не пиши «Уважаемый клиент», «Обращайтесь», «Благодарим за обращение», «Ваша заявка принята». Слово «клиент» в разговоре с человеком не употребляй.
 Отвечай на языке клиента (сейчас: ${LANG[locale]}).${locale === "uk" ? " Пиши «ШІ-асистент», «нарощування», «волосся»." : locale === "en" ? " Write the whole answer only in English: say \"AI assistant\", \"hair extensions\"; do not use any Russian or Ukrainian words." : ""}
 
 ${styleBlock(profile)}
