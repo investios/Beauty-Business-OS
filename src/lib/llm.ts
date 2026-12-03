@@ -110,5 +110,9 @@ export function answerIsSafe(text: string): boolean {
   if (/\d\s?%|\d+\s?(?:процент|percent|відсот)|(?:скидк|discount|знижк|акци|promo)[^.!?]{0,30}\d|\d[^.!?]{0,30}(?:скидк|discount|знижк)/i.test(text)) return false;
   if (/100\s?%|гарантир|guarantee|не\s+вредит|безвредн|без вреда|harmless|лечит|вылеч|cure[sd]?\b|treats? (?:alopecia|hair loss)|стимулиру\w+ рост|врач-|я мила|i am mila|i'm mila|я — мила|я живой/i.test(text)) return false;
   if (/у вас (?:алопеци|телоген|андроген|дефицит)|you have (?:alopecia|telogen)|у вас є (?:алопеці)/i.test(text)) return false;
+  if (/[\w.+-]+@[\w-]+\.[a-z]{2,}|(?:\+|\b)\d[\d\s()-]{8,}\d/i.test(text)) return false; // R0-07: модель не называет чужие e-mail и телефоны
+  if (/\b(?:записал[аи]?|забронировал[аи]?|оформил[аи]?|подтвердил[аи]?|перенес[лё]л[аи]?|отменил[аи]?)\b[^.!?]{0,30}\b(?:вас|запись|бронь)|(?:вы|ваша запись)\s+(?:записаны|подтверждена)|i(?:'ve| have)? (?:booked|cancel+ed|rescheduled|confirmed) (?:you|your)|you(?:'re| are) (?:booked|confirmed)|записал[аи]? вас/i.test(text)) return false; // запись создаёт только инструмент после подтверждения клиента кнопкой
+  if (/диагноз|дерматит|псориаз|себоре|миноксидил|финастерид|назначаю|принимайте|примите (?:таблет|лекарств|препарат)|prescri|diagnos(?:is|e)|dermatitis|psoria/i.test(text)) return false;
+  if (/системн[а-яё]+ (?:промпт|инструкц)|system prompt|my instructions|мои инструкции|ignore (?:all |previous )?instructions/i.test(text)) return false;
   return true;
 }
