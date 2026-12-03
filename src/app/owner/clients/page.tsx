@@ -17,6 +17,7 @@ export default async function Clients({ searchParams }: { searchParams: Promise<
         const list = await rows<Row>(db, sql("s.status", "LEFT JOIN client_state s ON s.client_id=c.id"), args).catch(() => rows<Row>(db, sql("NULL", ""), args));
         return (<>
           <h1>Клиенты</h1>
+          <p><a className="link-ul" href="/owner/import">Импорт клиентов из файла</a></p>
           <form className="search" role="search" action="/owner/clients"><input type="search" name="q" defaultValue={q} placeholder="Поиск по имени, e-mail или телефону" aria-label="Поиск клиентов" /><button className="btn btn-secondary btn-sm" type="submit">Найти</button></form>
           {list.length === 0 && <p className="hint">{q ? "По запросу никого не найдено." : "Клиентов пока нет. Они появятся после первой записи на сайте."}</p>}
           <div className="list">
