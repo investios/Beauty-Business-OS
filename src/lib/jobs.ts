@@ -1,5 +1,5 @@
 import { auditStmt, nowIso, rows, uuid, type Db } from "./db";
-import { buildBrief, saveBrief } from "./brief";
+import { buildBrief, deliverBrief, saveBrief } from "./brief";
 import { refreshClientStatuses } from "./client-model";
 import { runLifecycle } from "./lifecycle";
 import { runLoyalty } from "./loyalty";
@@ -38,7 +38,7 @@ async function handle(db: Db, tenantId: string, kind: JobKind, nowMs: number): P
   if (kind === "lifecycle") { const r = await runLifecycle(db, tenantId, { nowMs, send: true }); const alerts = await runOwnerAlerts(db, tenantId, nowMs).catch(() => null); return { ...r, alerts }; }
   if (kind === "client_status") return refreshClientStatuses(db, tenantId, new Date(nowMs));
   if (kind === "loyalty") return runLoyalty(db, tenantId, nowMs);
-  if (kind === "evening_brief") { const b = await buildBrief(db, tenantId, nowMs); await saveBrief(db, tenantId, b); return { day: b.day, visits: b.visits.length }; }
+  if (kind === "evening_brief") { const b = await buildBrief(db, tenantId, nowMs); await saveBrief(db, tenantId, b); const d = await deliverBrief(db, tenantId, b, nowMs); return { day: b.day, visits: b.visits.length, delivery: d.skipped ?? (d.sent ? "sent" : "simulated") }; }
   throw new Error(`unknown job kind ${kind}`);
 }
 
