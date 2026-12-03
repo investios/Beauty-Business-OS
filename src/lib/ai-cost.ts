@@ -48,3 +48,22 @@ export function usageCsv(list: UsageRow[]): string {
   const head = "at,conversation_id,source,provider,model,tokens_in,tokens_out,cost_usd";
   return "﻿" + [head, ...list.map((r) => [r.at, r.conversation_id ?? "", r.source, r.provider, r.model, r.tokens_in, r.tokens_out, (r.cost_usd_micro / 1e6).toFixed(6)].join(","))].join("\n");
 }
+
+/** R0-08: лимиты на обращения к модели. Если лимит исчерпан, клиент получает сценарный ответ, запись и прайс работают как обычно. */
+export const AI_LIMITS = () => ({
+  dailyMicro: Math.round(Number(process.env.AI_DAILY_BUDGET_USD ?? "5") * 1e6),
+  perMinute: Number(process.env.AI_RATE_PER_MINUTE ?? "20"),
+  perConvHour: Number(process.env.AI_RATE_PER_CONVERSATION_HOUR ?? "40"),
+});
+export async function aiAllowed(db: Db, tenantId: string, conversationId: string | null, nowMs = Date.now()): Promise<{ ok: true } | { ok: false; reason: "daily_budget" | "rate_minute" | "rate_conversation" }> {
+  const L = AI_LIMITS(); const iso = (ms: number) => new Date(ms).toISOString();
+  try {
+    const day = iso(nowMs).slice(0, 10);
+    const d = await rows<{ m: number }>(db, "SELECT COALESCE(SUM(cost_usd_micro),0) m FROM ai_usage WHERE tenant_id=?1 AND at>=?2", [tenantId, day]);
+    if ((d[0]?.m ?? 0) >= L.dailyMicro) return { ok: false, reason: "daily_budget" };
+    const m = await rows<{ n: number }>(db, "SELECT COUNT(*) n FROM ai_usage WHERE tenant_id=?1 AND at>=?2", [tenantId, iso(nowMs - 60_000)]);
+    if ((m[0]?.n ?? 0) >= L.perMinute) return { ok: false, reason: "rate_minute" };
+    if (conversationId) { const c = await rows<{ n: number }>(db, "SELECT COUNT(*) n FROM ai_usage WHERE conversation_id=?1 AND at>=?2", [conversationId, iso(nowMs - 3_600_000)]); if ((c[0]?.n ?? 0) >= L.perConvHour) return { ok: false, reason: "rate_conversation" }; }
+  } catch { /* учёта нет: не блокируем */ }
+  return { ok: true };
+}

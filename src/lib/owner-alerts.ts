@@ -55,6 +55,14 @@ export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Pr
     const k = `review:${r.id}`;
     if (!(await seen(k))) out.push({ key: k, kind: "review", subject: `Новый отзыв: ${r.rating} из 5, ${r.name}`, body: `Клиент оставил отзыв в ответ на просьбу.\n\nКлиент: ${r.name}\nОценка: ${r.rating} из 5\n${r.body ? `Текст: ${clip(r.body, 600)}\n` : ""}\nОткрыть клиентов: ${link("/owner/clients")}` });
   }
+  // R0-08: письма, которые не удалось доставить (постоянная ошибка или исчерпаны повторы): видно сразу, а не при разборе жалобы
+  const bad = await rows<{ id: string; kind: string; error: string | null; scheduled_for: string }>(db,
+    "SELECT id,kind,error,scheduled_for FROM notifications WHERE tenant_id=?1 AND status='failed' AND scheduled_for>?2 ORDER BY scheduled_for LIMIT 20", [tenantId, since]).catch(() => []);
+  for (const f of bad) {
+    const k = `delivery_failed:${f.id}`;
+    if (!(await seen(k))) out.push({ key: k, kind: "delivery_failed", subject: `Сообщение клиенту не доставлено (${f.kind})`,
+      body: `Не удалось отправить сообщение клиенту.\n\nТип: ${f.kind}\nПричина: ${clip(f.error, 200) || "неизвестна"}\nЗапланировано на: ${formatLocal(new Date(f.scheduled_for).getTime(), "ru")}\n\nОткройте раздел сообщений в CRM и свяжитесь с клиентом сами: ${link("/owner/mail")}` });
+  }
   return out;
 }
 

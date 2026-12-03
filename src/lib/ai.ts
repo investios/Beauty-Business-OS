@@ -12,7 +12,7 @@ import { hasPrefs, parseTimePrefs, slotMatches } from "./timeprefs";
 import { matchArticle } from "./library";
 import { CANCEL_RE, RESCHEDULE_RE, handleChangeRequest, parseManageRef, type PendingView } from "./ai-actions";
 import { fillProfile, getProfile, profileVars } from "./tenant-profile";
-import { recordUsage } from "./ai-cost";
+import { aiAllowed, recordUsage } from "./ai-cost";
 import { runLlm, lastLlmError, lastModel, lastUsage, buildSystemPrompt, answerIsSafe, HANDOFF_TOKEN, type ChatMsg } from "./llm";
 
 export type Locale = "en" | "ru" | "uk";
@@ -277,7 +277,9 @@ export async function handleMessage(db: Db, p: { tenantId: string; conversationI
   // Вопрос вне сценариев: пробуем модель (Cloudflare Workers AI) по утверждённым знаниям; при отказе, сбое или небезопасном ответе — передача мастеру
   let llmText: string | null = null;
   const llmEligible = intents.every((i) => ["unknown", "extensions", "technique", "preparation", "price", "consultation", "education", "objection"].includes(i));
-  if (llmEligible) {
+  const budget = llmEligible ? await aiAllowed(db, p.tenantId, conv.id) : { ok: true as const };
+  if (llmEligible && !budget.ok) tools.push({ tool: "llm", ok: false, detail: "limit:" + budget.reason });
+  if (llmEligible && budget.ok) {
     const hist = await rows<{ role: string; content: string }>(db, "SELECT role,content FROM messages WHERE conversation_id=?1 AND COALESCE(json_extract(meta,'$.kind'),'') <> 'disclosure' ORDER BY rowid DESC LIMIT 8", [conv.id]);
     const msgs: ChatMsg[] = [{ role: "system", content: buildSystemPrompt(locale, kbv.snapshot, kbv.version, await getProfile(db, p.tenantId)) }, ...hist.reverse().map((m) => ({ role: (m.role === "user" ? "user" : "assistant") as "user" | "assistant", content: m.content }))];
     const out = await (p.llm ?? runLlm)(msgs);

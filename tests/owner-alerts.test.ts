@@ -15,6 +15,12 @@ describe("уведомления мастеру", () => {
     const c = await setup(); await book(c);
     expect((await runOwnerAlerts(c.db, c.tenantId, NOW.getTime())).skipped).toBe(true);
   });
+  it("R0-08: недоставленное письмо клиенту попадает в уведомления мастеру один раз", async () => {
+    const c = await setup(); const { id } = await book(c);
+    await c.db.run("INSERT INTO notifications(id,tenant_id,appointment_id,kind,channel,status,scheduled_for,error,created_at) VALUES ('nf1',?1,?2,'reminder_24h','email','failed',?3,'resend_422',?3)", [c.tenantId, id, NOW.toISOString()]);
+    const al = (await collectAlerts(c.db, c.tenantId, NOW.getTime())).filter((x) => x.kind === "delivery_failed");
+    expect(al).toHaveLength(1); expect(al[0].body).toMatch(/resend_422/);
+  });
   it("адрес проверяется и сохраняется", async () => {
     const c = await setup();
     expect(await setOwnerEmail(c.db, c.tenantId, "не адрес")).toBe(false);
