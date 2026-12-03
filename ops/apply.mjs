@@ -72,6 +72,12 @@ if (cfg.testAllowlist.length || cfg.openToConsentedClients) {
   await step("Флаг OUTBOUND_LIVE_ENABLED", async () => { await setSecret("OUTBOUND_LIVE_ENABLED", "true"); return "включён"; });
 } else log("• testAllowlist пуст: боевой флаг НЕ включается (безопасно)");
 
+// Вход администратора платформы (/platform/login): пароль берётся из секрета GitHub PLATFORM_PASSWORD, не короче 12 знаков
+const platformPw = process.env.PLATFORM_PASSWORD || "";
+if (platformPw) await step("Секрет PLATFORM_PASSWORD (вход администратора платформы)", async () => {
+  if (platformPw.length < 12) return "пропущен: пароль короче 12 знаков";
+  await setSecret("PLATFORM_PASSWORD", platformPw); return "записан";
+});
 // Живой ИИ-консультант: платная модель подключается сама, как только в секретах GitHub появится OPENAI_API_KEY (или ANTHROPIC_API_KEY)
 const openaiKey = process.env.OPENAI_API_KEY || process.env.ALISA_OPENAI_API_KEY || "";
 if (openaiKey) await step("Секрет OPENAI_API_KEY (ИИ-консультант)", async () => {
