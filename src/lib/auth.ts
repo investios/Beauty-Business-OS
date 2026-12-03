@@ -19,6 +19,7 @@ export function ownerPassword(): string {
   return "demo-owner";
 }
 const sign = (v: string) => createHmac("sha256", secret()).update(v).digest("base64url");
+export const signValue = sign;
 
 export function safeEqual(a: string, b: string) {
   const x = Buffer.from(a), y = Buffer.from(b);

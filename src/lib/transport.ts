@@ -5,7 +5,7 @@ import { one, type Db } from "./db";
  *  1) глобальный флаг OUTBOUND_LIVE_ENABLED=true, 2) секрет RESEND_API_KEY, 3) разрешение салона (tenant_outbound.email_live=1)
  *  и заданный адрес отправителя, 4) адрес получателя есть в OUTBOUND_TEST_ALLOWLIST (тестовый список) ИЛИ включён пилотный режим OUTBOUND_ALLOW_CONSENTED="true" (письма получает любой, кто сам записался и дал согласие; согласия и стоп-лист проверяет lifecycle). Иначе работает MockTransport:
  *  он ничего не отправляет (статус «simulated»). Реальным клиентам письма не уходят, пока вы сами не снимете ограничение списка. */
-export type OutMessage = { tenantId: string; to: string; subject: string; body: string; kind: string; idempotencyKey: string; from?: string; replyTo?: string; notificationId?: string; buttons?: { label: string; data: string }[] };
+export type OutMessage = { tenantId: string; to: string; subject: string; body: string; kind: string; idempotencyKey: string; from?: string; replyTo?: string; notificationId?: string; buttons?: { label: string; data: string }[]; unsubscribeUrl?: string };
 export type TransportResult = { status: "simulated" | "sent" | "failed"; transport: string; providerId?: string; error?: string; blockedBy?: string };
 export interface MessageTransport { readonly name: string; send(msg: OutMessage): Promise<TransportResult> }
 
@@ -25,7 +25,7 @@ export class ResendTransport implements MessageTransport {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json", "Idempotency-Key": m.idempotencyKey },
-        body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.body, html: ex.links.length ? ex.html : undefined, reply_to: m.replyTo || undefined, tags: m.notificationId ? [{ name: "notification_id", value: m.notificationId }] : undefined }),
+        body: JSON.stringify({ from: m.from, to: [m.to], subject: m.subject, text: m.body, html: ex.links.length ? ex.html : undefined, reply_to: m.replyTo || undefined, headers: m.unsubscribeUrl ? { "List-Unsubscribe": `<${m.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : undefined, tags: m.notificationId ? [{ name: "notification_id", value: m.notificationId }] : undefined }),
       });
       const j = (await r.json().catch(() => ({}))) as { id?: string; message?: string };
       if (r.ok && j.id) return { status: "sent", transport: this.name, providerId: j.id };

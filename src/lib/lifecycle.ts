@@ -7,6 +7,7 @@ import { getProfile, profileVars } from "./tenant-profile";
 import type { Loc } from "./i18n";
 import { IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "./lifecycle-templates";
 import { isSuppressed } from "./suppression";
+import { unsubscribeUrl, UNSUB_FOOTER } from "./unsubscribe";
 import { recordDelivery } from "./delivery";
 import { formatLocal, localParts, zonedToUtc, addLocalDays } from "./tz";
 
@@ -119,7 +120,8 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
       : route.channel === "telegram" ? { transport: await telegramTransportFor(db, tenantId), from: undefined, replyTo: undefined }
       : await getTransportFor(db, tenantId, route.to);
     const real = tf.transport.name === "resend" || tf.transport.name === "telegram" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }, seed) : preview;
-    const out = await tf.transport.send({ tenantId, to: route.to, subject: real.subject, body: real.body, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo, buttons: replyButtons(j.kind) });
+    const unsub = IS_MARKETING[j.kind] && route.channel === "email" && tf.transport.name === "resend" ? unsubscribeUrl(tenantId, route.to) : undefined;
+    const out = await tf.transport.send({ tenantId, to: route.to, subject: real.subject, body: unsub ? `${real.body}\n\n${UNSUB_FOOTER[lc]}${unsub}` : real.body, unsubscribeUrl: unsub, kind: j.kind, idempotencyKey: j.id, notificationId: j.id, from: tf.from, replyTo: tf.replyTo, buttons: replyButtons(j.kind) });
     if (out.status === "sent") { await recordDelivery(db, tenantId, j.id, "sent", out.providerId); await finish("sent", "sent", { locale: loc, subject: preview.subject, body: preview.body }); }
     else if (out.status === "failed") { await recordDelivery(db, tenantId, j.id, "failed", out.error); await finish("failed", "failed", { locale: loc, error: out.error ?? "delivery_failed" }); }
     else await finish("not_configured", "simulated", { locale: loc, subject: preview.subject, body: preview.body, ...(o.send && liveSendRequested() && out.blockedBy ? { reason: out.blockedBy } : {}) });
