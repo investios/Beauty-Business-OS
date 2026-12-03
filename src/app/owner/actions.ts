@@ -493,3 +493,11 @@ export async function queueTask(fd: FormData) {
   revalidatePath("/owner/queue");
   redirect("/owner/queue?m=task");
 }
+
+export async function retryReply(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const { deliverMasterReply } = await import("@/lib/master-replies");
+  await deliverMasterReply(db, tenantId, String(fd.get("id")));
+  revalidatePath("/owner/ai");
+  redirect("/owner/ai");
+}

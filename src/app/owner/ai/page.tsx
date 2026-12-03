@@ -6,6 +6,8 @@ import { groupQuestions, LESSON_TOPICS } from "@/lib/lessons";
 import { isMasterBusy } from "@/lib/master-state";
 import { getPolicies } from "@/lib/policies";
 import { vipRequests } from "@/lib/loyalty";
+import { REPLY_STATUS_LABEL, type ReplyDelivery } from "@/lib/master-replies";
+import { retryReply } from "../actions";
 export const dynamic = "force-dynamic";
 
 const REASON: Record<string, string> = { medical: "медицинский вопрос", out_of_knowledge: "нет утверждённого ответа", client_requested_human: "клиент просит человека", no_slots: "нет свободного времени", vip_urgent: "срочная просьба VIP-клиента", late_change: "перенос или отмена ближе лимита", change_booking: "перенос или отмена записи" };
@@ -19,6 +21,9 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         const vr = await vipRequests(db, t.id);
         const busy = await isMasterBusy(db, t.id);
         const hs = await rows<{ id: string; reason: string; summary: string; contact: string | null; status: string; created_at: string; channel: string | null }>(db, "SELECT id,reason,summary,contact,status,created_at,(SELECT channel FROM conversations c WHERE c.id=handoffs.conversation_id) channel FROM handoffs WHERE tenant_id=?1 ORDER BY (status='open') DESC, created_at DESC LIMIT 30", [t.id]);
+        const repl = await rows<{ id: string; meta: Record<string, unknown> | string }>(db, "SELECT m.id,m.meta FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.tenant_id=?1 AND m.role='assistant' AND json_extract(m.meta,'$.kind')='master_reply' ORDER BY m.created_at DESC LIMIT 200", [t.id]);
+        const delivery = new Map<string, { id: string; d: ReplyDelivery }>();
+        for (const r of repl) { const mm = (typeof r.meta === "string" ? JSON.parse(r.meta) : r.meta) as { handoffId?: string; delivery?: ReplyDelivery }; if (mm.handoffId && mm.delivery && !delivery.has(mm.handoffId)) delivery.set(mm.handoffId, { id: r.id, d: mm.delivery }); }
         const arts = await rows<{ id: string; key: string; locale: string; title: string; answer: string; draft_answer: string | null; approved_by: string | null }>(db, "SELECT id,key,locale,title,answer,draft_answer,approved_by FROM knowledge_articles WHERE tenant_id=?1 ORDER BY key, locale", [t.id]);
         const vs = await rows<{ version: number; approved_by: string; active: boolean; created_at: string }>(db, "SELECT version,approved_by,active,created_at FROM knowledge_versions WHERE tenant_id=?1 ORDER BY version DESC", [t.id]);
         const groups = groupQuestions(hs.filter((h) => h.status === "open" && h.contact === null && h.channel !== "manage"));
@@ -26,7 +31,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
         const drafts = arts.filter((a) => a.draft_answer).length;
         return (<>
           <h1>ИИ и вопросы</h1>
-          {m === "replied" && <p className="msg-ok" role="status">Ответ отправлен в чат клиента. Если клиент закрыл чат, он увидит его при следующем открытии.</p>}
+          {m === "replied" && <p className="msg-ok" role="status">Ответ сохранён в диалоге клиента. Статус отправки в Telegram показан у вопроса.</p>}
           {m === "lesson" && <p className="msg-ok" role="status">Сохранено черновиком в «Что знает ИИ». Клиентам это попадёт после «Утвердить» и «Опубликовать версию».</p>}
           {m === "lesson_long" && <p className="msg-error" role="status">В этой теме уже много текста (лимит 2000 знаков). Сократите её в «Что знает ИИ» или выберите другую тему.</p>}
           {m === "bad" && <p className="msg-error" role="status">Напишите текст ответа</p>}
@@ -39,6 +44,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<{
                 <div className="top"><span>{REASON[h.reason] ?? h.reason}</span><span className={`badge ${h.status === "open" ? "warn" : "ok"}`}>{h.status === "open" ? "ждёт ответа" : "закрыто"}</span></div>
                 <small>{h.summary}</small>
                 <small>Контакт: {h.contact ?? "клиент пока не оставил"} · {formatLocal(new Date(h.created_at).getTime(), "ru")}</small>
+                {delivery.get(h.id) && <small>Ответ: {REPLY_STATUS_LABEL[delivery.get(h.id)!.d.status]}{delivery.get(h.id)!.d.error ? ` (${delivery.get(h.id)!.d.error})` : ""}{["pending", "failed", "blocked"].includes(delivery.get(h.id)!.d.status) && <form action={retryReply} style={{ display: "inline" }}><input type="hidden" name="id" value={delivery.get(h.id)!.id} /> <button className="btn btn-secondary btn-sm" type="submit">Отправить ещё раз</button></form>}</small>}
                 {h.status === "open" && h.channel === "manage" && <small className="hint">Клиент написал со страницы записи, чата у него нет: ответьте по контакту выше (почта или телефон), затем отметьте вопрос решённым.</small>}
                 {h.status === "open" && h.channel !== "manage" && <form action={replyHandoff} className="sched-set"><input type="hidden" name="id" value={h.id} /><label className="field"><span>Ответ клиенту в чат</span><textarea name="text" rows={2} maxLength={1500} required /></label><input type="hidden" name="q" value={h.summary} /><label className="field"><span>Если хотите, чтобы ИИ запомнил этот ответ: тема</span><select name="topic">{Object.entries(LESSON_TOPICS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label><div className="row"><button className="btn btn-primary btn-sm" type="submit">Отправить ответ</button><button className="btn btn-secondary btn-sm" type="submit" formAction={replyAndRemember}>Отправить и запомнить для ИИ</button></div></form>}
                 {h.status === "open" && <form action={resolveHandoff}><input type="hidden" name="id" value={h.id} /><button className="btn btn-secondary btn-sm" type="submit">Отметить как решённый</button></form>}
