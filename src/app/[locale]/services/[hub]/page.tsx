@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { altFor, robotsFor } from "@/lib/seo";
 import { isLoc, dictFor } from "@/lib/i18n";
 import { SC, HUBS, HUB_SERVICE, type HubId } from "@/lib/site-copy";
-import { ARTICLES } from "@/lib/library";
+import { publicArticles } from "@/lib/library";
 import { AskButton } from "@/components/Chrome";
 import { ArticleCard } from "@/components/ArticleCard";
 
@@ -16,7 +16,7 @@ export default async function Hub({ params }: { params: Promise<{ locale: string
   const { locale, hub } = await params;
   if (!isLoc(locale) || !isHub(hub)) notFound();
   const c = SC[locale], h = c.hubs[hub], d = dictFor(locale);
-  const rel = ARTICLES.filter((a) => a.hub === hub || (hub === "recovery" && a.cat === "trichology") || (hub === "consultation" && a.cat === "trichology"));
+  const rel = publicArticles().filter((a) => a.hub === hub || (hub === "recovery" && a.cat === "trichology") || (hub === "consultation" && a.cat === "trichology"));
   return (
     <div className="pg"><div className="wrap">
       <div className="pg-head">

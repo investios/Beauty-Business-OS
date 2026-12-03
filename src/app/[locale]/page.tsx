@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { getTenantBySlug } from "@/lib/booking";
 import { activeKnowledge } from "@/lib/ai";
 import { SC, HUBS, HUB_IMG, type HubId } from "@/lib/site-copy";
-import { ARTICLES, localize } from "@/lib/library";
+import { publicArticles, localize } from "@/lib/library";
 import { AskButton } from "@/components/Chrome";
 import { IcArrow, IcAward, IcCalendar, IcCap, IcDiamond, IcDrop, IcFlask, IcHeart, IcLeaf, IcPeople } from "@/components/Icons";
 import { ArticleCard } from "@/components/ArticleCard";
@@ -82,15 +82,15 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
         </div>
       </section>
 
-      <section className="lx-sec alt" aria-labelledby="lib-h">
+      {publicArticles().length > 0 && <section className="lx-sec alt" aria-labelledby="lib-h">
         <div className="wrap">
           <div className="lx-head">
             <div><p className="eyebrow">{c.lib.eyebrow}</p><h2 id="lib-h" style={{ marginTop: 12 }}>{c.lib.title}</h2><p className="sec-lead">{c.lib.text}</p></div>
             <a className="btn btn-secondary btn-sm" href={`/${locale}/library`}>{c.lib.all}</a>
           </div>
-          <div className="art-list three">{ARTICLES.map((a) => <ArticleCard key={a.slug} a={a} locale={locale} />)}</div>
+          <div className="art-list three">{publicArticles().map((a) => <ArticleCard key={a.slug} a={a} locale={locale} />)}</div>
         </div>
-      </section>
+      </section>}
 
       <section className="lx-sec" aria-labelledby="how-h">
         <div className="wrap">

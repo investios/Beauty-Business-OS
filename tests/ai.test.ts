@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
 import { setup, NOW } from "./helpers";
 import { classify, detectLocale, handleMessage, startConversation } from "@/lib/ai";
 import { publishKnowledge } from "@/lib/seed";
 import { createBooking } from "@/lib/booking";
 import { rows, one } from "@/lib/db";
+import { ARTICLES } from "@/lib/library";
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
 let c: Ctx; let conv: string;
@@ -131,13 +132,22 @@ describe("библиотека знаний + ИИ", () => {
 });
 
 describe("ответ ИИ по статье библиотеки", () => {
+  // R0-01: ИИ видит только утверждённые статьи; на время теста утверждаем их, потом возвращаем как было
+  const saved = ARTICLES.map((a) => a.status);
+  beforeAll(() => { for (const a of ARTICLES) a.status = "approved"; });
+  afterAll(() => { ARTICLES.forEach((a, i) => { a.status = saved[i]; }); });
+  it("черновик ИИ не предлагает", async () => {
+    for (const a of ARTICLES) a.status = "draft";
+    const r = await say("Почему выпадают волосы?");
+    for (const a of ARTICLES) a.status = "approved";
+    expect(r.articles).toBeUndefined();
+  });
   it("даёт выжимку, ссылку на статью, пометку «на утверждении», без диагноза и без передачи мастеру", async () => {
     const r = await say("Почему выпадают волосы?");
     expect(r.requiresHuman).toBe(false);
     expect(r.articles?.[0].href).toBe("/ru/library/why-hair-falls-out");
-    expect(r.articles?.[0].draft).toBe(true);
+    expect(r.articles?.[0].draft).toBe(false);
     expect(r.message).toMatch(/не диагноз/i);
-    expect(r.message).toMatch(/на утверждении/i);
     expect(r.message).not.toMatch(/у вас (?:алопеция|телоген)|примите|принимайте|вылечит|гарантир/i);
     expect(r.citations).toContain("library:why-hair-falls-out");
   });

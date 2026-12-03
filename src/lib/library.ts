@@ -13,8 +13,14 @@ export interface Article {
 }
 
 export { ARTICLES };
-export const getArticle = (slug: string) => ARTICLES.find((a) => a.slug === slug);
-export const publicArticles = () => ARTICLES;
+/** Единые ворота публикации (R0-01): наружу, в поиск, в карту сайта и в запросы ИИ попадает только утверждённое. */
+export const isPublished = (a: Article) => a.status === "approved";
+export const publicArticles = () => ARTICLES.filter(isPublished);
+/** Статья по адресу. Черновик отдаётся только при preview (владелец вошёл в кабинет). */
+export const getArticle = (slug: string, opts: { preview?: boolean } = {}) => {
+  const a = ARTICLES.find((x) => x.slug === slug);
+  return a && (opts.preview || isPublished(a)) ? a : undefined;
+};
 /** Версия статьи на языке; если перевода нет — русская, с пометкой */
 export function localize(a: Article, loc: Loc): { content: Localized; fallback: boolean } {
   const own = a.langs[loc];
@@ -49,7 +55,7 @@ export const ARTICLE_PLAN: PlanItem[] = [
 export function matchArticle(text: string, loc: Loc): Article | undefined {
   const q = text.toLowerCase();
   let best: { a: Article; score: number } | undefined;
-  for (const a of ARTICLES) {
+  for (const a of publicArticles()) {
     let score = 0;
     for (const k of [...a.keywords[loc], ...a.keywords.ru, ...a.keywords.en]) if (q.includes(k.toLowerCase())) score += k.length > 6 ? 2 : 1;
     if (score > 0 && (!best || score > best.score)) best = { a, score };

@@ -1,5 +1,5 @@
 import { EXAMPLES, GENERAL_KNOWLEDGE, REFERENCE_PACKS, SALES_PLAYBOOK, styleBlock } from "./consultant-brain";
-import { ARTICLES } from "./library";
+import { publicArticles } from "./library";
 import type { Locale } from "./ai";
 import { NEUTRAL, fillProfile, profileVars, type Profile } from "./tenant-profile";
 
@@ -72,7 +72,7 @@ export type ApprovedItem = { title: string; answer: string; locale: string };
 export function buildSystemPrompt(locale: Locale, approved: ApprovedItem[] = [], version = 0, profile: Profile = NEUTRAL): string {
   const v = profileVars(profile, "ru");
   const ok = approved.filter((a) => a.locale === locale).map((a) => `- ${a.title}: ${a.answer}`).join("\n");
-  const lib = ARTICLES.map((a) => `- ${a.slug}: ${a.aiSummary[locale]} (ссылка /${locale}/library/${a.slug}; статья ${a.status === "approved" ? "утверждена" : "на утверждении у мастера"})`).join("\n");
+  const lib = publicArticles().map((a) => `- ${a.slug}: ${a.aiSummary[locale]} (ссылка /${locale}/library/${a.slug})`).join("\n") || "(пока нет опубликованных статей)";
   const pack = profile.referencePack ? REFERENCE_PACKS[profile.referencePack] : undefined;
   return `РОЛЬ. Ты Алиса, цифровой администратор студии ${v.studio}${v.city ? ` (${v.city})` : ""}: наращивание волос, здоровье и восстановление волос, уход. Мастера зовут ${v.master}. Ты женского рода (пиши «передала», «записала»). Ты ИИ-ассистент, не человек и не ${v.master}: если спросят, скажи это просто и тепло и добавь, что отвечаешь по знаниям, которые утверждает мастер, а личное передаёшь ей.
 ХАРАКТЕР. Тёплая, внимательная, чуть озорная, без сюсюканья и штампов. Забота видна в деталях: ты помнишь, что человек уже сказал, называешь его по имени, если оно известно, подстраиваешься под тон (коротко, если пишут коротко; подробнее, если человек сомневается). Не пиши «Уважаемый клиент», «Обращайтесь», «Благодарим за обращение», «Ваша заявка принята». Слово «клиент» в разговоре с человеком не употребляй.

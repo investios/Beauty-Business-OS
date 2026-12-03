@@ -3,23 +3,24 @@ import type { Metadata } from "next";
 import { altFor, robotsFor } from "@/lib/seo";
 import { isLoc, dictFor } from "@/lib/i18n";
 import { SC, HUB_SERVICE, type HubId } from "@/lib/site-copy";
-import { getArticle, localize, ARTICLES } from "@/lib/library";
+import { getArticle, localize, publicArticles } from "@/lib/library";
+import { ownerTenant } from "@/lib/auth";
 import { AskButton } from "@/components/Chrome";
 import { ArticleCard } from "@/components/ArticleCard";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
-  const { locale, slug } = await params; const a = getArticle(slug);
+  const { locale, slug } = await params; const a = getArticle(slug, { preview: !!(await ownerTenant()) });
   if (!isLoc(locale) || !a) return {};
   const { content } = localize(a, locale);
   return { title: content.title, description: content.excerpt, alternates: altFor(locale, `/library/${slug}`), robots: robotsFor(a.status === "approved") };
 }
 export default async function ArticlePage({ params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { locale, slug } = await params;
-  const a = getArticle(slug);
+  const a = getArticle(slug, { preview: !!(await ownerTenant()) });
   if (!isLoc(locale) || !a) notFound();
   const c = SC[locale], l = c.lib, d = dictFor(locale);
   const { content, fallback } = localize(a, locale);
-  const rel = a.related.map((s) => ARTICLES.find((x) => x.slug === s)).filter((x) => !!x);
+  const rel = a.related.map((s) => publicArticles().find((x) => x.slug === s)).filter((x) => !!x);
   const hub = a.hub as HubId;
   const shown = a.sources.filter((s) => !s.general); // общие справочные сведения без ссылок на чужие сайты
   const ld = {

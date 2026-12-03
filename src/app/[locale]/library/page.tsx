@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { altFor, robotsFor } from "@/lib/seo";
 import { isLoc } from "@/lib/i18n";
 import { SC } from "@/lib/site-copy";
-import { ARTICLES, type Cat } from "@/lib/library";
+import { publicArticles, type Cat } from "@/lib/library";
 import { ArticleCard } from "@/components/ArticleCard";
 
 const CATS: Cat[] = ["trichology", "extensions", "recovery", "care"];
@@ -16,7 +16,7 @@ export default async function Library({ params, searchParams }: { params: Promis
   if (!isLoc(locale)) notFound();
   const l = SC[locale].lib;
   const active = CATS.find((c) => c === cat);
-  const list = ARTICLES.filter((a) => !active || a.cat === active);
+  const list = publicArticles().filter((a) => !active || a.cat === active);
   return (
     <div className="pg"><div className="wrap">
       <div className="pg-head"><p className="eyebrow">{l.eyebrow}</p><h1>{l.indexTitle}</h1><p className="lead">{l.indexLead}</p></div>
