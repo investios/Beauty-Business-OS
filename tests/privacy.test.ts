@@ -46,3 +46,13 @@ describe("выдача и удаление данных клиента (R0-09)",
     expect(JSON.stringify(await exportClientData(c.db, c.tenantId, cl.id))).not.toContain("client1@example.com");
   });
 });
+
+import { contactVerification } from "@/lib/privacy";
+describe("статус контакта (R0-15)", () => {
+  it("введённый в форме контакт не подтверждён; ответ письмом подтверждает", async () => {
+    const { c, cl } = await seed();
+    expect(await contactVerification(c.db, c.tenantId, cl.id)).toBe("unverified");
+    await c.db.run("INSERT INTO inbound_emails(id,tenant_id,provider_email_id,from_addr,to_addr,status,received_at) VALUES ('i1',?1,'p1','client1@example.com','x@y.z','new',?2)", [c.tenantId, NOW.toISOString()]);
+    expect(await contactVerification(c.db, c.tenantId, cl.id)).toBe("verified");
+  });
+});

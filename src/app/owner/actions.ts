@@ -485,3 +485,11 @@ export async function addPayment(fd: FormData) {
   revalidatePath(`/owner/appointments/${id}`);
   redirect(`/owner/appointments/${id}?m=${m}${back ? `&back=${encodeURIComponent(back)}` : ""}`);
 }
+
+export async function queueTask(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const id = String(fd.get("id")); const { addNote } = await import("@/lib/client-model");
+  await addNote(db, tenantId, id, "communication", "Задача: связаться с клиентом по повторному визиту (из списка «Кого позвать»)", "owner");
+  revalidatePath("/owner/queue");
+  redirect("/owner/queue?m=task");
+}

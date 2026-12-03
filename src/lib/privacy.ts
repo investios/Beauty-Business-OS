@@ -55,3 +55,16 @@ export async function eraseClient(db: Db, tenantId: string, clientId: string): P
   await audit(db, tenantId, "owner", "privacy.erase", clientId);
   return { ok: true };
 }
+
+/** R0-15: контакт «подтверждён», только если есть доказательство из самого канала: письмо доставлено/открыто, клиент ответил письмом или пишет из Telegram. Ввод в форме ничего не доказывает. */
+export type Verification = "verified" | "unverified" | "imported";
+export async function contactVerification(db: Db, tenantId: string, clientId: string): Promise<Verification> {
+  const q = (sql: string) => one(db, sql, [tenantId, clientId]).catch(() => null);
+  if (await q("SELECT 1 x FROM message_events e JOIN notifications n ON n.id=e.notification_id JOIN appointments a ON a.id=n.appointment_id WHERE e.tenant_id=?1 AND a.client_id=?2 AND e.status IN ('delivered','opened','clicked') LIMIT 1")) return "verified";
+  if (await q("SELECT 1 x FROM inbound_emails i JOIN clients c ON lower(i.from_addr)=c.contact_norm WHERE i.tenant_id=?1 AND c.id=?2 LIMIT 1")) return "verified";
+  if (await q("SELECT 1 x FROM channel_identities WHERE tenant_id=?1 AND client_id=?2 AND blocked=0 LIMIT 1")) return "verified";
+  const c = await one<{ created_from: Record<string, string> | string }>(db, "SELECT created_from FROM clients WHERE tenant_id=?1 AND id=?2", [tenantId, clientId]).catch(() => null);
+  const cf = typeof c?.created_from === "string" ? (() => { try { return JSON.parse(c.created_from as string); } catch { return {}; } })() : (c?.created_from ?? {});
+  return (cf as Record<string, string>).import ? "imported" : "unverified";
+}
+export const VERIFY_LABEL: Record<Verification, string> = { verified: "подтверждён (ответ или доставка)", unverified: "не подтверждён (введён в форме)", imported: "из импорта, не подтверждён" };
