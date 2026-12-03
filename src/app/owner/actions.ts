@@ -501,3 +501,12 @@ export async function retryReply(fd: FormData) {
   revalidatePath("/owner/ai");
   redirect("/owner/ai");
 }
+
+export async function saveClientRebook(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const id = String(fd.get("id")), raw = String(fd.get("days") ?? "").trim();
+  const { setClientRebook } = await import("@/lib/service-rebook");
+  const ok = await setClientRebook(db, tenantId, id, raw === "" ? null : Number(raw));
+  revalidatePath(`/owner/clients/${id}`);
+  redirect(`/owner/clients/${id}?m=${ok ? "channel" : "error"}`);
+}

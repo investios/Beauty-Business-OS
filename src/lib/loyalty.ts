@@ -115,3 +115,26 @@ export async function decideVipRequest(db: Db, tenantId: string, id: string, app
   return true;
 }
 export const vipRequests = (db: Db, tenantId: string) => safe(() => rows<{ id: string; note: string; status: string; name: string; created_at: string }>(db, "SELECT v.id,v.note,v.status,c.name,v.created_at FROM vip_requests v JOIN clients c ON c.id=v.client_id WHERE v.tenant_id=?1 ORDER BY (v.status='pending') DESC, v.created_at DESC LIMIT 20", [tenantId]), [] as { id: string; note: string; status: string; name: string; created_at: string }[]);
+
+/** R0-27: при полном возврате денег за визит бонусы, начисленные за этот визит, отзываются (запись в журнале, не удаление).
+ *  Награда за приглашённого друга отзывается, если у друга не осталось другого состоявшегося визита без полного возврата. Повтор безопасен. */
+export async function rollbackBonusesForRefund(db: Db, tenantId: string, appointmentId: string): Promise<{ reversed: number }> {
+  let reversed = 0;
+  const a = await one<{ client_id: string }>(db, "SELECT client_id FROM appointments WHERE id=?1 AND tenant_id=?2", [appointmentId, tenantId]).catch(() => null);
+  if (!a) return { reversed };
+  const visit = await one<{ amount_cents: number }>(db, "SELECT amount_cents FROM loyalty_ledger WHERE tenant_id=?1 AND idem_key=?2", [tenantId, `visit:${appointmentId}`]).catch(() => null);
+  if (visit && (await post(db, tenantId, a.client_id, "adjustment", -visit.amount_cents, "возврат денег за визит: бонус отозван", "system", `rollback:visit:${appointmentId}`))) reversed++;
+  const ref = await one<{ id: string; referrer_client_id: string; status: string }>(db, "SELECT id,referrer_client_id,status FROM referrals WHERE tenant_id=?1 AND friend_client_id=?2", [tenantId, a.client_id]).catch(() => null);
+  if (ref && ref.status === "rewarded") {
+    const other = await one(db, `SELECT 1 x FROM appointments x WHERE x.tenant_id=?1 AND x.client_id=?2 AND x.status='completed' AND x.id<>?3
+      AND COALESCE((SELECT SUM(CASE kind WHEN 'paid' THEN amount_cents ELSE -amount_cents END) FROM payments p WHERE p.appointment_id=x.id),1) > 0 LIMIT 1`, [tenantId, a.client_id, appointmentId]).catch(() => null);
+    if (!other) {
+      for (const [who, idem, orig, why] of [[ref.referrer_client_id, `rollback:ref:${ref.id}`, `ref:${ref.id}`, "награда за друга отозвана: возврат денег"], [a.client_id, `rollback:refwelcome:${ref.id}`, `refwelcome:${ref.id}`, "приветственный бонус отозван: возврат денег"]] as const) {
+        const o = await one<{ amount_cents: number }>(db, "SELECT amount_cents FROM loyalty_ledger WHERE tenant_id=?1 AND idem_key=?2", [tenantId, orig]).catch(() => null);
+        if (o && (await post(db, tenantId, who, "adjustment", -o.amount_cents, why, "system", idem))) reversed++;
+      }
+      await db.run("UPDATE referrals SET status='rejected' WHERE id=?1 AND status='rewarded'", [ref.id]);
+    }
+  }
+  return { reversed };
+}

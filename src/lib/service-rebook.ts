@@ -25,3 +25,16 @@ export async function saveServiceRebook(db: Db, tenantId: string, values: Record
   if (st.length) await db.batch([...st, auditStmt(tenantId, by, "service_rebook.save", "", { saved, bad })]);
   return { saved, bad };
 }
+
+/** Индивидуальный срок клиента (перекрывает срок услуги). days=null снимает override. */
+export async function setClientRebook(db: Db, tenantId: string, clientId: string, days: number | null, by = "owner"): Promise<boolean> {
+  if (!(await rows(db, "SELECT 1 FROM clients WHERE id=?1 AND tenant_id=?2", [clientId, tenantId])).length) return false;
+  if (days === null) { await db.run("DELETE FROM client_rebook WHERE client_id=?1 AND tenant_id=?2", [clientId, tenantId]); return true; }
+  if (!Number.isInteger(days) || days < 7 || days > 365) return false;
+  await db.run("INSERT INTO client_rebook(client_id,tenant_id,days,updated_at) VALUES (?1,?2,?3,?4) ON CONFLICT(client_id) DO UPDATE SET days=?3,updated_at=?4", [clientId, tenantId, days, nowIso()]);
+  const a = auditStmt(tenantId, by, "client.rebook_days", clientId, { days }); await db.run(a.sql, a.params);
+  return true;
+}
+export async function getClientRebook(db: Db, tenantId: string): Promise<Map<string, number>> {
+  try { return new Map((await rows<{ client_id: string; days: number }>(db, "SELECT client_id,days FROM client_rebook WHERE tenant_id=?1", [tenantId])).map((r) => [r.client_id, Number(r.days)])); } catch { return new Map(); }
+}

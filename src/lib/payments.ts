@@ -1,3 +1,4 @@
+import { rollbackBonusesForRefund } from "./loyalty";
 import { audit, nowIso, one, rows, uuid, type Db } from "./db";
 
 export type PayState = "unpaid" | "partial" | "paid" | "refunded" | "partly_refunded";
@@ -21,6 +22,7 @@ export async function recordPayment(db: Db, p: { tenantId: string; appointmentId
   await db.run("INSERT INTO payments(id,tenant_id,appointment_id,kind,amount_cents,method,note,idem_key,recorded_by,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
     [id, p.tenantId, p.appointmentId, p.kind, p.amountCents, p.method ?? "other", (p.note ?? "").slice(0, 300), p.idemKey ?? null, p.by ?? "owner", nowIso()]);
   await audit(db, p.tenantId, p.by ?? "owner", `payment.${p.kind}`, p.appointmentId, { cents: p.amountCents });
+  if (p.kind === "refund" && (await paymentSummary(db, p.tenantId, p.appointmentId)).state === "refunded") await rollbackBonusesForRefund(db, p.tenantId, p.appointmentId);
   return { id, duplicate: false };
 }
 export const listPayments = (db: Db, tenantId: string, appointmentId: string) => rows<{ id: string; kind: string; amount_cents: number; method: string; note: string; created_at: string }>(db, "SELECT id,kind,amount_cents,method,note,created_at FROM payments WHERE tenant_id=?1 AND appointment_id=?2 ORDER BY created_at", [tenantId, appointmentId]).catch(() => []);

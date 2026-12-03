@@ -7,8 +7,9 @@ import { CHANNELS, CHANNEL_LABEL, NOTE_CATEGORIES, NOTE_LABEL, STATUS_HELP, STAT
 import { balance, isVip, ledger, referralCode } from "@/lib/loyalty";
 import { contactVerification, VERIFY_LABEL } from "@/lib/privacy";
 import { paymentSummary, PAY_LABEL } from "@/lib/payments";
+import { getClientRebook } from "@/lib/service-rebook";
 import PrivacyPanel from "./PrivacyPanel";
-import { saveLoyaltyAdjust, saveLoyaltyRedeem, saveVip } from "../../actions";
+import { saveClientRebook, saveLoyaltyAdjust, saveLoyaltyRedeem, saveVip } from "../../actions";
 import { closeComplaint, saveClientChannel, saveClientNote, saveClientStatus, saveComplaint, saveReview } from "../../actions";
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ export default async function Client({ params, searchParams }: { params: Promise
         const money = (n: number) => `${n < 0 ? "−" : ""}€${Math.trunc(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
         const MSG: Record<string, [boolean, string]> = { status: [true, "Статус сохранён"], channel: [true, "Канал сохранён"], note: [true, "Заметка добавлена"], complaint: [true, "Жалоба записана"], resolved: [true, "Жалоба закрыта"], review: [true, "Отзыв добавлен"], bad: [false, "Проверьте введённые данные"], loyalty: [true, "Бонусы обновлены"], vip: [true, "VIP-статус обновлён"], migration: [false, "Нужна миграция 0010"] };
         const msg = m ? MSG[m] : undefined;
+        const myRebook = (await getClientRebook(db, t.id)).get(c.id);
         const ver = await contactVerification(db, t.id, c.id);
         const pays = Object.fromEntries(await Promise.all(appts.map(async (a) => [a.id, await paymentSummary(db, t.id, a.id)] as const)));
         const fmtD = (iso: string) => formatLocal(new Date(iso).getTime(), "ru");
@@ -135,6 +137,10 @@ export default async function Client({ params, searchParams }: { params: Promise
           <section><h2>Записи</h2><div className="list">
             {appts.map((a) => <a key={a.id} className="item" href={`/owner/appointments/${a.id}?back=${back}`} style={{ textDecoration: "none", color: "inherit" }}><div className="top"><span>{formatLocal(new Date(a.start_at).getTime(), "ru")}</span><span className={`badge ${a.status === "confirmed" ? "ok" : a.status === "cancelled" ? "warn" : ""}`}>{STATUS[a.status] ?? a.status}</span></div><small>{a.title_i18n.ru} · {PAY_LABEL[pays[a.id].state]}</small></a>)}
           </div></section>
+          <section className="panel"><h2>Срок повторного визита</h2>
+            <form action={saveClientRebook} className="sched-set"><input type="hidden" name="id" value={c.id} />
+              <label className="field"><span>Через сколько дней звать снова (7–365; пусто = по правилам услуги)</span><input name="days" inputMode="numeric" defaultValue={myRebook ?? ""} /></label>
+              <div className="row"><button className="btn btn-primary" type="submit">Сохранить</button></div></form></section>
           <PrivacyPanel id={c.id} />
           <section><h2>Согласия</h2><div className="list">
             {consents.map((k, i) => <div key={i} className="item"><div className="top"><span>{k.purpose === "marketing" ? "Маркетинговые сообщения" : "Обработка данных для записи"}</span><span className={`badge ${k.withdrawn_at ? "warn" : "ok"}`}>{k.withdrawn_at ? "отозвано" : "дано"}</span></div><small>версия текста: {k.policy_version}</small></div>)}

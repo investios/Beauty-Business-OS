@@ -114,3 +114,23 @@ describe("срочная запись VIP через ИИ", () => {
     expect((await c.db.all("SELECT 1 FROM appointments")).length).toBe(before);
   });
 });
+
+import { recordPayment } from "@/lib/payments";
+describe("откат бонусов при возврате денег (R0-27)", () => {
+  it("полный возврат за визит друга отзывает бонус за визит и награду за приглашение; повтор ничего не меняет; частичный возврат не трогает", async () => {
+    const c = await setup(); const t = NOW.getTime() + 5 * 86400000;
+    const a = await visit(c, 3, person(1)); await done(c, a.id);
+    const code = (await referralCode(c.db, c.tenantId, a.clientId))!;
+    const f = await visit(c, 6, person(2), { ref: code }); await runLoyalty(c.db, c.tenantId, t); await done(c, f.id); await runLoyalty(c.db, c.tenantId, t);
+    const refBefore = await balance(c.db, c.tenantId, a.clientId), friendBefore = await balance(c.db, c.tenantId, f.clientId);
+    await recordPayment(c.db, { tenantId: c.tenantId, appointmentId: f.id, kind: "paid", amountCents: 5000 });
+    await recordPayment(c.db, { tenantId: c.tenantId, appointmentId: f.id, kind: "refund", amountCents: 1000 });
+    expect(await balance(c.db, c.tenantId, f.clientId)).toBe(friendBefore);
+    await recordPayment(c.db, { tenantId: c.tenantId, appointmentId: f.id, kind: "refund", amountCents: 4000 });
+    expect(await balance(c.db, c.tenantId, a.clientId)).toBe(refBefore - 1000);
+    expect(await balance(c.db, c.tenantId, f.clientId)).toBe(0);
+    expect((await c.db.all<{ status: string }>("SELECT status FROM referrals"))[0].status).toBe("rejected");
+    const { rollbackBonusesForRefund } = await import("@/lib/loyalty");
+    expect((await rollbackBonusesForRefund(c.db, c.tenantId, f.id)).reversed).toBe(0);
+  });
+});

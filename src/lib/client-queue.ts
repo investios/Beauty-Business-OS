@@ -1,6 +1,6 @@
 import { rows, type Db } from "./db";
 import { getPolicies } from "./policies";
-import { getServiceRebook, rebookDays } from "./service-rebook";
+import { getClientRebook, getServiceRebook, rebookDays } from "./service-rebook";
 import { render } from "./lifecycle-templates";
 import { getProfile, profileVars } from "./tenant-profile";
 import { SITE_URL } from "./seo";
@@ -23,10 +23,10 @@ export async function clientQueue(db: Db, tenantId: string, f: QueueFilters, now
       EXISTS(SELECT 1 FROM suppressions z WHERE z.tenant_id=c.tenant_id AND z.contact_norm=c.contact_norm) supp,
       EXISTS(SELECT 1 FROM complaints m WHERE m.client_id=c.id AND m.status='open') complaint
      FROM clients c LEFT JOIN client_state s ON s.client_id=c.id WHERE c.tenant_id=?1 AND c.contact_norm NOT LIKE 'erased:%' ORDER BY c.created_at LIMIT 2000`, [tenantId, nowIso]).catch(() => []);
-  const pol = (await getPolicies(db, tenantId)).values, per = await getServiceRebook(db, tenantId), profile = await getProfile(db, tenantId);
+  const pol = (await getPolicies(db, tenantId)).values, per = await getServiceRebook(db, tenantId), perClient = await getClientRebook(db, tenantId), profile = await getProfile(db, tenantId);
   const out: QueueRow[] = [];
   for (const r of base) {
-    const dueDays = rebookDays(per, r.last_service_id, pol.rebook_after_days);
+    const dueDays = perClient.get(r.id) ?? rebookDays(per, r.last_service_id, pol.rebook_after_days);
     const days = r.last_visit ? Math.floor((nowMs - new Date(r.last_visit).getTime()) / 86400000) : null;
     const svc = typeof r.last_service === "string" ? (() => { try { return JSON.parse(r.last_service as string).ru ?? null; } catch { return null; } })() : r.last_service?.ru ?? null;
     const channel = r.channel ?? (r.contact.includes("@") ? "email" : r.contact.startsWith("tg:") ? "telegram" : "phone");

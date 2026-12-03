@@ -3,6 +3,7 @@ import { getTransportFor } from "./transport";
 import { getOwnerChannels, telegramTransportFor } from "./telegram";
 import { SITE_URL } from "./seo";
 import { formatLocal } from "./tz";
+import { getMasterState, isBusyState } from "./master-state";
 
 /** Письма мастеру на личную почту: новая запись, визит закончился (пора отметить), ответ клиента, новый отзыв.
  *  Каждое событие уходит один раз (журнал owner_alert_log). Ничего не отправляется, пока адрес не указан в «Настройках». */
@@ -16,7 +17,7 @@ export async function setOwnerEmail(db: Db, tenantId: string, email: string): Pr
   return true;
 }
 
-type Alert = { key: string; kind: string; subject: string; body: string };
+type Alert = { key: string; kind: string; subject: string; body: string; covers?: string[] };
 const clip = (s: string | null, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
 export async function collectAlerts(db: Db, tenantId: string, nowMs: number): Promise<Alert[]> {
@@ -74,6 +75,13 @@ export async function runOwnerAlerts(db: Db, tenantId: string, nowMs = Date.now(
   if (!useEmail && !useTg) return { ...res, skipped: true };
   let alerts: Alert[];
   try { alerts = await collectAlerts(db, tenantId, nowMs); } catch { return { ...res, skipped: true }; }
+  // R0-29: на процедуре, «не работаю» и «не беспокоить» обычные уведомления копятся и не прерывают (даже о VIP). Не отправленное не попадает в журнал, значит уйдёт позже.
+  // Исключение только для срочных рисков (kind «urgent»), их подтверждает система, а не клиент.
+  const st = await getMasterState(db, tenantId, nowMs);
+  if (isBusyState(st.state)) alerts = alerts.filter((a) => a.kind === "urgent");
+  if (!alerts.length) return { ...res, skipped: false };
+  // При большой очереди (например, после процедуры или перерыва) одним пакетом, а не россыпью сообщений
+  if (alerts.length > 3) alerts = [{ key: `digest:${alerts[0].key}`, kind: "digest", subject: `Накопилось: ${alerts.length} уведомлений`, body: alerts.map((a, i) => `${i + 1}. ${a.subject}`).join("\n") + `\n\nПодробности: ${SITE_URL}/owner`, covers: alerts.map((a) => a.key) }];
   const em = useEmail ? await getTransportFor(db, tenantId, to!) : null, tg = useTg ? await telegramTransportFor(db, tenantId) : null;
   for (const a of alerts.slice(0, 20)) {
     const results = [
@@ -83,7 +91,7 @@ export async function runOwnerAlerts(db: Db, tenantId: string, nowMs = Date.now(
     if (results.every((r) => r!.status === "failed")) { res.failed++; continue; } // не записываем в журнал: повторим на следующем запуске
     const best = results.find((r) => r!.status === "sent") ? "sent" : "simulated";
     if (best === "sent") res.sent++; else res.simulated++;
-    await db.run("INSERT OR IGNORE INTO owner_alert_log(alert_key,tenant_id,kind,status,created_at) VALUES (?1,?2,?3,?4,?5)", [a.key, tenantId, a.kind, best, nowIso()]);
+    for (const k of a.covers ?? [a.key]) await db.run("INSERT OR IGNORE INTO owner_alert_log(alert_key,tenant_id,kind,status,created_at) VALUES (?1,?2,?3,?4,?5)", [k, tenantId, a.covers ? "digest" : a.kind, best, nowIso()]);
   }
   return res;
 }

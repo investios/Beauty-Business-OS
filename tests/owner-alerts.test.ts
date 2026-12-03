@@ -54,3 +54,27 @@ describe("уведомления мастеру", () => {
     expect(kinds).toContain("inbound"); expect(kinds).toContain("review");
   });
 });
+
+import { setMasterState } from "@/lib/master-state";
+describe("состояния мастера и уведомления (R0-29)", () => {
+  it("на процедуре и «не беспокоить» уведомления копятся, после снятия уходят один раз", async () => {
+    const c = await setup(); await setOwnerEmail(c.db, c.tenantId, "me@example.com"); await book(c);
+    await setMasterState(c.db, c.tenantId, "in_procedure", null);
+    const held = await runOwnerAlerts(c.db, c.tenantId, NOW.getTime());
+    expect(held.sent + held.simulated).toBe(0);
+    await setMasterState(c.db, c.tenantId, "dnd", null);
+    expect((await runOwnerAlerts(c.db, c.tenantId, NOW.getTime())).simulated).toBe(0);
+    await setMasterState(c.db, c.tenantId, "available", null);
+    expect((await runOwnerAlerts(c.db, c.tenantId, NOW.getTime())).simulated).toBe(1);
+    expect((await runOwnerAlerts(c.db, c.tenantId, NOW.getTime())).simulated).toBe(0);
+  });
+  it("перерыв: накопленное уходит одним пакетом, каждое событие отмечено, повтора нет", async () => {
+    const c = await setup(); await setOwnerEmail(c.db, c.tenantId, "me@example.com");
+    for (let i = 1; i <= 5; i++) await book(c, i);
+    await setMasterState(c.db, c.tenantId, "break", null);
+    const r = await runOwnerAlerts(c.db, c.tenantId, NOW.getTime());
+    expect(r.simulated + r.sent).toBe(1);
+    expect((await c.db.all("SELECT 1 FROM owner_alert_log WHERE tenant_id=?1", [c.tenantId])).length).toBe(5);
+    expect((await runOwnerAlerts(c.db, c.tenantId, NOW.getTime())).simulated).toBe(0);
+  });
+});

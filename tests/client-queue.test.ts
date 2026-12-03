@@ -28,3 +28,24 @@ describe("список «кого позвать» (R0-16)", () => {
     expect(await clientQueue(c.db, c.tenantB, {}, later)).toHaveLength(0);
   });
 });
+
+import { setClientRebook } from "@/lib/service-rebook";
+import { planLifecycle } from "@/lib/lifecycle";
+describe("индивидуальный срок повторного визита (R0-26)", () => {
+  it("override клиента перекрывает общий срок и в списке, и в планировании; границы проверяются", async () => {
+    const c = await setup();
+    const s = await getAvailability(c.db, { tenantId: c.tenantId, serviceId: c.consult.id, now: NOW, days: 30 });
+    const b = await createBooking(c.db, { tenantId: c.tenantId, serviceId: c.consult.id, startsAtUtc: s[3].startUtc, client: person(1), idempotencyKey: key(), consentService: true, now: NOW });
+    await ownerSetStatus(c.db, { tenantId: c.tenantId, id: b.appointmentId, status: "completed" });
+    const cid = (await c.db.all<{ id: string }>("SELECT id FROM clients"))[0].id;
+    const later = new Date(s[3].endUtc).getTime() + 40 * 86400000;
+    const def = (await clientQueue(c.db, c.tenantId, {}, later))[0].dueDays;
+    expect(await setClientRebook(c.db, c.tenantId, cid, 6)).toBe(false); expect(await setClientRebook(c.db, c.tenantId, cid, 400)).toBe(false); expect(await setClientRebook(c.db, c.tenantB, cid, 30)).toBe(false);
+    expect(await setClientRebook(c.db, c.tenantId, cid, 30)).toBe(true);
+    const q = (await clientQueue(c.db, c.tenantId, {}, later))[0]; expect(q.dueDays).toBe(30); expect(q.due).toBe(true); expect(def).not.toBe(30);
+    await planLifecycle(c.db, c.tenantId, { nowMs: later, send: false });
+    const rb = (await c.db.all<{ scheduled_for: string }>("SELECT scheduled_for FROM notifications WHERE kind='rebook' AND status='queued'"))[0];
+    expect(new Date(rb.scheduled_for).getTime() - new Date(s[3].endUtc).getTime()).toBeLessThan(31 * 86400000);
+    await setClientRebook(c.db, c.tenantId, cid, null); expect((await clientQueue(c.db, c.tenantId, {}, later))[0].dueDays).toBe(def);
+  });
+});
