@@ -471,3 +471,17 @@ export async function resetClientDataAction(fd: FormData) {
   revalidatePath("/owner", "layout");
   redirect("/owner/settings?m=reset#reset");
 }
+
+export async function addPayment(fd: FormData) {
+  const { tenantId, db } = await guard();
+  const id = String(fd.get("id")), back = String(fd.get("back") ?? "");
+  const euros = Number(String(fd.get("amount") ?? "").replace(",", "."));
+  const kind = fd.get("kind") === "refund" ? "refund" : "paid";
+  const method = (["cash", "card", "transfer", "other"] as const).find((m) => m === fd.get("method")) ?? "other";
+  const { recordPayment, PaymentError } = await import("@/lib/payments");
+  let m = "paysaved";
+  try { await recordPayment(db, { tenantId, appointmentId: id, kind, amountCents: Math.round(euros * 100), method, note: String(fd.get("note") ?? ""), idemKey: String(fd.get("idem") ?? "") || undefined }); }
+  catch (e) { m = e instanceof PaymentError ? (e.code === "exceeds_paid" ? "payexceeds" : "paybad") : "error"; }
+  revalidatePath(`/owner/appointments/${id}`);
+  redirect(`/owner/appointments/${id}?m=${m}${back ? `&back=${encodeURIComponent(back)}` : ""}`);
+}

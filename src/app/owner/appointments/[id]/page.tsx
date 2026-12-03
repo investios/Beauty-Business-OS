@@ -2,13 +2,15 @@ import { notFound } from "next/navigation";
 import OwnerShell from "@/components/OwnerShell";
 import { getDb, one } from "@/lib/db";
 import { formatLocal, localParts } from "@/lib/tz";
-import { cancelAppt, rescheduleAppt, setApptStatus } from "../../actions";
+import { addPayment, cancelAppt, rescheduleAppt, setApptStatus } from "../../actions";
+import { listPayments, paymentSummary, PAY_LABEL } from "@/lib/payments";
 import { STATUS } from "@/lib/owner-ui";
 import { balance } from "@/lib/loyalty";
 export const dynamic = "force-dynamic";
 
 const MSG: Record<string, [boolean, string]> = {
   saved: [true, "Статус обновлён"], cancelled: [true, "Запись отменена, время освобождено"], moved: [true, "Запись перенесена"],
+  paysaved: [true, "Платёж записан"], paybad: [false, "Проверьте сумму"], payexceeds: [false, "Возврат больше оплаченной суммы"],
   bad_time: [false, "Проверьте дату и время"], taken: [false, "Это время занято другой записью"], error: [false, "Не удалось выполнить действие"],
 };
 
@@ -32,6 +34,8 @@ export default async function Appointment({ params, searchParams }: { params: Pr
         const day = `${lp.y}-${String(lp.mo).padStart(2, "0")}-${String(lp.d).padStart(2, "0")}`, time = `${String(lp.h).padStart(2, "0")}:${String(lp.mi).padStart(2, "0")}`;
         const open = ["confirmed", "requested"].includes(a.status);
         const msg = m ? MSG[m] : undefined;
+        const pay = await paymentSummary(db, t.id, a.id), pays = await listPayments(db, t.id, a.id);
+        const eur = (c: number) => `€${Math.trunc(c / 100)}.${String(c % 100).padStart(2, "0")}`;
         return (<>
           <p><a href={back}>← {backName}</a></p>
           <h1>{a.name}</h1>
@@ -48,6 +52,19 @@ export default async function Appointment({ params, searchParams }: { params: Pr
               <div><dt>Письмо клиенту</dt><dd>{a.delivery === "not_configured" ? "почта ещё не подключена, письмо не отправлялось" : a.delivery}</dd></div>
             </dl>
             <p><a className="link-ul" href={`/owner/clients/${a.client_id}`}>Карточка клиента и все его записи</a></p>
+          </section>
+          <section className="panel">
+            <h2>Оплата</h2>
+            <p>Статус оплаты: <strong>{PAY_LABEL[pay.state]}</strong> · оплачено {eur(pay.paid)}, возвращено {eur(pay.refunded)}. Оплата не зависит от статуса визита.</p>
+            {pays.length > 0 && <ul>{pays.map((x) => <li key={x.id}>{x.kind === "paid" ? "Оплата" : "Возврат"} {eur(x.amount_cents)}, {x.method}{x.note ? `, ${x.note}` : ""}</li>)}</ul>}
+            <form action={addPayment} className="sched-set">
+              <input type="hidden" name="id" value={a.id} /><input type="hidden" name="back" value={back} /><input type="hidden" name="idem" value={crypto.randomUUID()} />
+              <label className="field"><span>Сумма, €</span><input name="amount" inputMode="decimal" required /></label>
+              <label className="field"><span>Что записать</span><select name="kind"><option value="paid">Оплату</option><option value="refund">Возврат</option></select></label>
+              <label className="field"><span>Как</span><select name="method"><option value="cash">Наличными</option><option value="card">Картой</option><option value="transfer">Переводом</option><option value="other">Иначе</option></select></label>
+              <label className="field"><span>Заметка</span><input name="note" maxLength={300} /></label>
+              <div className="row"><button className="btn btn-primary" type="submit">Записать</button></div>
+            </form>
           </section>
           {open && (
             <section className="panel">
