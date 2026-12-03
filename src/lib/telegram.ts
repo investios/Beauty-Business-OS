@@ -1,9 +1,9 @@
 import { extractLinks } from "./links";
-import { auditStmt, nowIso, one, uuid, type Db } from "./db";
+import { audit, auditStmt, nowIso, one, uuid, type Db } from "./db";
 import { MockTransport, type MessageTransport, type OutMessage, type TransportResult } from "./transport";
 import { handleMessage, handoff, startConversation, type AiReply, type Locale } from "./ai";
 import { CANCEL_RE, RESCHEDULE_RE, chooseSlot, confirmAction, declineAction, parseManageRef } from "./ai-actions";
-import { BookingError, createBooking } from "./booking";
+import { BookingError, createBooking, normContact } from "./booking";
 import { captureReviewByClient, parseRating } from "./review-reply";
 import { suppress } from "./suppression";
 import { SITE_URL } from "./seo";
@@ -200,9 +200,13 @@ export async function handleUpdate(db: Db, tenantId: string, upd: TgUpdate, call
   const book = async (f: Flow) => {
     idn.state.flow = null;
     try {
-      const r = await createBooking(db, { tenantId, serviceId: f.serviceId, startsAtUtc: f.startUtc, client: { name: f.name!, contact: f.contact!, locale: l }, idempotencyKey: `tg:${chatId}:${f.startUtc}`, consentService: true, consentMarketing: !!f.marketing, source: { channel: "telegram" }, trustedChannel: true, now });
+      // R0-02: введённый контакт ничего не доказывает. Если такой клиент уже есть и принадлежит не этому чату, историю ему не открываем.
+      const prior = await one<{ id: string }>(db, "SELECT id FROM clients WHERE tenant_id=?1 AND contact_norm=?2", [tenantId, normContact(f.contact!)]);
+      const foreign = !!prior && prior.id !== idn.client_id;
+      const r = await createBooking(db, { tenantId, serviceId: f.serviceId, startsAtUtc: f.startUtc, client: { name: f.name!, contact: f.contact!, locale: l }, idempotencyKey: `tg:${chatId}:${f.startUtc}`, consentService: true, consentMarketing: !!f.marketing, source: { channel: "telegram", ...(foreign ? { identity: "unverified" } : {}) }, trustedChannel: true, now });
       const a = await one<{ client_id: string }>(db, "SELECT client_id FROM appointments WHERE id=?1", [r.appointmentId]);
-      idn.client_id = a?.client_id ?? idn.client_id;
+      if (foreign) await audit(db, tenantId, "guest", "identity.unverified_contact", r.appointmentId).catch(() => {});
+      else idn.client_id = a?.client_id ?? idn.client_id;
       idn.state.profile = { name: f.name!, contact: f.contact!, marketing: !!f.marketing };
       if (idn.conversation_id && idn.client_id) await db.run("UPDATE conversations SET client_id=?2 WHERE id=?1 AND client_id IS NULL", [idn.conversation_id, idn.client_id]).catch(() => {});
       await say(tx("booked", { when: f.label, name: f.name! }) + (f.contact!.includes("@") ? tx("bookedMail") : ""));

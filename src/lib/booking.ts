@@ -129,7 +129,7 @@ export function applyVipReserve<T extends { startUtc: string }>(slots: T[], pol:
   return slots.filter((s) => !hidden.has(s));
 }
 
-function normContact(c: string) {
+export function normContact(c: string) {
   const t = c.trim();
   if (t.includes("@")) return t.toLowerCase();
   return t.replace(/[^\d+]/g, "");

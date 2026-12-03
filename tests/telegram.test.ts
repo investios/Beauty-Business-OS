@@ -75,6 +75,18 @@ describe("бот Telegram: общение и запись", () => {
     expect(f.last().text).toMatch(/Отменить|отмен/i);
     expect(f.last().reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data[0])).toEqual(["c", "d"]);
   });
+  it("R0-02: чужой email в боте не открывает историю клиента", async () => {
+    const c = await setup(); const f = fake();
+    const slots = await getAvailability(c.db, { tenantId: c.tenantId, serviceId: c.consult.id, now: NOW, days: 30 });
+    await createBooking(c.db, { tenantId: c.tenantId, serviceId: c.consult.id, startsAtUtc: slots[20].startUtc, client: { name: "Victim", contact: "victim@example.com", locale: "en" }, idempotencyKey: key(), consentService: true, now: NOW });
+    const kbd = await toSlotButton(c, f, 1020);
+    await T(c, tap(1020, "o:0", kbd), f); await T(c, tap(1020, "n:u"), f); await T(c, msg(1020, "Victim@Example.com"), f); await T(c, tap(1020, "k:y"), f); await T(c, tap(1020, "m:n"), f);
+    const idn = await c.db.all<{ client_id: string | null }>("SELECT client_id FROM channel_identities WHERE external_id='1020'");
+    expect(idn[0].client_id).toBeNull();
+    expect(await c.db.all("SELECT 1 FROM audit_events WHERE action='identity.unverified_contact'")).toHaveLength(1);
+    await T(c, msg(1020, "Хочу отменить запись"), f);
+    expect(f.texts().join("\n")).not.toMatch(/token=/);
+  });
   it("/stop отключает предложения", async () => {
     const c = await setup(); const f = fake();
     const kbd = await toSlotButton(c, f, 1009);
