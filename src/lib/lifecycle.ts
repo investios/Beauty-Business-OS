@@ -55,8 +55,11 @@ export async function planLifecycle(db: Db, tenantId: string, o: RunOpts): Promi
   for (const a of appts) {
     const plan: [MsgKind, number][] = pol.test_mode
       ? (Object.entries(TEST_TIMING_MIN) as [MsgKind, number][]).map(([k, m]) => [k, startMs(a.end_at) + m * 60000])
-      : [["followup", startMs(a.end_at) + pol.followup_after_hours * 3600000], ["rebook", startMs(a.end_at) + rebookDays(perSvc, a.service_id, pol.rebook_after_days) * 86400000]];
+      : [["followup", startMs(a.end_at) + pol.followup_after_hours * 3600000], ["rebook", startMs(a.end_at) + rebookDays(perSvc, a.service_id, pol.rebook_after_days) * 86400000],
+         ["review_request", startMs(a.end_at) + (pol.followup_after_hours + 24) * 3600000], ["referral_invite", startMs(a.end_at) + (pol.followup_after_hours + 48) * 3600000]];
     for (const [kind, due] of plan) {
+      // отзыв и приглашение друзей имеют смысл только вскоре после визита: по давним визитам их не задним числом
+      if ((kind === "review_request" || kind === "referral_invite") && due < o.nowMs - 86400000) continue;
       const r = await db.run(`INSERT INTO notifications(id,tenant_id,appointment_id,kind,status,scheduled_for,created_at)
         SELECT ?1,?2,?3,?4,'queued',?5,?6 WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE appointment_id=?3 AND kind=?4 AND status<>'cancelled')`,
         [uuid(), tenantId, a.id, kind, new Date(pol.test_mode ? due : toSendWindow(due)).toISOString(), now]);
@@ -98,8 +101,8 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     const cons = async (p: "service" | "marketing") => !!(await one(db, "SELECT 1 FROM consents WHERE client_id=?1 AND tenant_id=?2 AND purpose=?3 AND withdrawn_at IS NULL LIMIT 1", [c.client_id, tenantId, p]));
     if (!(await cons("service"))) { await finish("cancelled", "skipped", { reason: "no_service_consent" }); continue; }
     if (IS_MARKETING[j.kind] && !(await cons("marketing"))) { await finish("cancelled", "skipped", { reason: "no_marketing_consent" }); continue; }
-    // Открытая жалоба: «как прошла процедура» и «повторный визит» стоят, пока жалоба не решена (служебные напоминания идут)
-    if (!isReminder(j.kind) && j.kind !== "review_request" && (await one(db, "SELECT 1 x FROM complaints WHERE client_id=?1 AND tenant_id=?2 AND status='open' LIMIT 1", [c.client_id, tenantId]).catch(() => null))) { res.waiting++; continue; }
+    // Открытая жалоба: «как прошла процедура», отзыв, приглашение друзей и «повторный визит» стоят, пока жалоба не решена (служебные напоминания идут)
+    if (!isReminder(j.kind) && (await one(db, "SELECT 1 x FROM complaints WHERE client_id=?1 AND tenant_id=?2 AND status='open' LIMIT 1", [c.client_id, tenantId]).catch(() => null))) { res.waiting++; continue; }
     if (await isSuppressed(db, tenantId, c.contact, !!IS_MARKETING[j.kind])) { await finish("cancelled", "skipped", { reason: "suppressed" }); await recordDelivery(db, tenantId, j.id, "suppressed"); continue; }
     if (j.kind !== "booking_confirmation" && !testMode && inQuietHours(o.nowMs)) { res.waiting++; continue; } // подождёт утра (в тестовом режиме и для подтверждения записи тихих часов нет)
     const loc = c.appt_locale || c.preferred_locale || "en";

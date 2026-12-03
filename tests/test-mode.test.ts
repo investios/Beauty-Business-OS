@@ -19,10 +19,12 @@ async function visit(c: Ctx, marketing = true) {
 const sched = (c: Ctx) => c.db.all<{ kind: string; scheduled_for: string; status: string }>("SELECT kind,scheduled_for,status FROM notifications WHERE kind IN ('followup','rebook','review_request','referral_invite') ORDER BY scheduled_for");
 
 describe("ускоренный тестовый режим", () => {
-  it("выключен по умолчанию: обычные сроки (сутки и 28 дней), новых писем нет", async () => {
+  it("выключен по умолчанию: обычные сроки (сутки, двое, трое суток и 28 дней)", async () => {
     const c = await setup(); const v = await visit(c);
     await planLifecycle(c.db, c.tenantId, { nowMs: ms(v.end) + 2 * 86400000 });
-    expect((await sched(c)).map((x) => x.kind).sort()).toEqual(["followup", "rebook"]);
+    expect((await sched(c)).map((x) => x.kind).sort()).toEqual(["followup", "rebook", "referral_invite", "review_request"]);
+    const rows = await sched(c); const at = (k: string) => (ms(rows.find((x) => x.kind === k)!.scheduled_for) - ms(v.end)) / 3600000;
+    expect(at("review_request")).toBeGreaterThanOrEqual(47);
   });
   it("включён: 15 мин, 30 мин, 2 ч, 3 ч после визита; тихие часы не двигают сроки", async () => {
     const c = await setup(); const v = await visit(c);
@@ -40,7 +42,7 @@ describe("ускоренный тестовый режим", () => {
     expect(off.requeued).toBe(4);
     await planLifecycle(c.db, c.tenantId, { nowMs: ms(v.end) + 3600000 });
     const live = (await sched(c)).filter((x) => x.status === "queued");
-    expect(live.map((x) => x.kind).sort()).toEqual(["followup", "rebook"]);
+    expect(live.map((x) => x.kind).sort()).toEqual(["followup", "rebook", "referral_invite", "review_request"]);
     expect(ms(live.find((x) => x.kind === "rebook")!.scheduled_for)).toBeGreaterThanOrEqual(ms(v.end) + 28 * 86400000);
     expect((await getPolicies(c.db, c.tenantId)).values.test_mode).toBe(0);
   });

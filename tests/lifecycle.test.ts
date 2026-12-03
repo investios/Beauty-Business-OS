@@ -36,15 +36,21 @@ describe("тихие часы", () => {
 });
 
 describe("планирование", () => {
-  it("после состоявшегося визита создаются «как прошёл» (через сутки) и «повторный» (через 28 дней), повтор не дублирует", async () => {
+  it("после состоявшегося визита создаются «как прошёл» (через сутки), отзыв (через двое суток), приглашение друзей (через трое) и «повторный» (через 28 дней), повтор не дублирует", async () => {
     const c = await setup(); const v = await visit(c);
     const now = utc(v.end) + 2 * 86400000;
-    expect(await planLifecycle(c.db, c.tenantId, { nowMs: now })).toBe(2);
+    expect(await planLifecycle(c.db, c.tenantId, { nowMs: now })).toBe(4);
     expect(await planLifecycle(c.db, c.tenantId, { nowMs: now })).toBe(0);
-    const j = await c.db.all<{ kind: string; scheduled_for: string }>("SELECT kind,scheduled_for FROM notifications WHERE kind IN ('followup','rebook') ORDER BY kind");
-    expect(j.map((x) => x.kind)).toEqual(["followup", "rebook"]);
-    expect(inQuietHours(utc(j[0].scheduled_for))).toBe(false);
-    expect(utc(j[1].scheduled_for)).toBeGreaterThanOrEqual(utc(v.end) + 28 * 86400000);
+    const j = await c.db.all<{ kind: string; scheduled_for: string }>("SELECT kind,scheduled_for FROM notifications WHERE kind IN ('followup','rebook','review_request','referral_invite') ORDER BY kind");
+    expect(j.map((x) => x.kind)).toEqual(["followup", "rebook", "referral_invite", "review_request"]);
+    expect(inQuietHours(utc(j.find((x) => x.kind === "followup")!.scheduled_for))).toBe(false);
+    expect(utc(j.find((x) => x.kind === "rebook")!.scheduled_for)).toBeGreaterThanOrEqual(utc(v.end) + 28 * 86400000);
+  });
+  it("по давнему визиту (10 суток назад) отзыв и приглашение друзей задним числом не создаются", async () => {
+    const c = await setup(); const v = await visit(c);
+    await planLifecycle(c.db, c.tenantId, { nowMs: utc(v.end) + 10 * 86400000 });
+    const kinds = (await c.db.all<{ kind: string }>("SELECT kind FROM notifications WHERE kind IN ('followup','rebook','review_request','referral_invite')")).map((x) => x.kind).sort();
+    expect(kinds).toEqual(["followup", "rebook"]);
   });
   it("уникальный индекс не даёт создать вторую активную задачу вручную", async () => {
     const c = await setup(); const v = await visit(c);
