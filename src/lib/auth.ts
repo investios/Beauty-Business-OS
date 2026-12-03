@@ -25,18 +25,18 @@ export function safeEqual(a: string, b: string) {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
-export function makeSession(tenantId: string): string {
-  const body = Buffer.from(JSON.stringify({ t: tenantId, exp: Date.now() + TTL_MS })).toString("base64url");
+export function makeSession(tenantId: string, epoch = 1): string {
+  const body = Buffer.from(JSON.stringify({ t: tenantId, e: epoch, exp: Date.now() + TTL_MS })).toString("base64url");
   return `${body}.${sign(body)}`;
 }
-export function readSession(token: string | undefined): { tenantId: string } | null {
+export function readSession(token: string | undefined): { tenantId: string; epoch: number } | null {
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig || !safeEqual(sig, sign(body))) return null;
   try {
     const p = JSON.parse(Buffer.from(body, "base64url").toString());
     if (typeof p.t !== "string" || typeof p.exp !== "number" || p.exp < Date.now()) return null;
-    return { tenantId: p.t };
+    return { tenantId: p.t, epoch: typeof p.e === "number" ? p.e : 1 };
   } catch { return null; }
 }
 export const SESSION_COOKIE = COOKIE;
@@ -48,6 +48,8 @@ export async function ownerTenant() {
   const s = readSession(jar.get(COOKIE)?.value);
   if (!s) return null;
   const db = await getDb();
+  const acc = await one<{ session_epoch: number }>(db, "SELECT session_epoch FROM owner_accounts WHERE tenant_id=?1", [s.tenantId]).catch(() => null);
+  if ((acc?.session_epoch ?? 1) !== s.epoch) return null; // сессию отозвали («выйти везде» или смена пароля)
   return one<{ id: string; name: string; slug: string; is_demo: boolean }>(db, "SELECT id,name,slug,is_demo FROM tenants WHERE id=?1", [s.tenantId]);
 }
 

@@ -7,7 +7,7 @@ import { addConsultantNote, compute, consultantNotes } from "@/lib/consulting";
 describe("роль консультанта", () => {
   it("сессии разных ролей не взаимозаменяемы; подделка и истёкший срок не проходят", () => {
     const o = makeSession("t1"), c = makeConsultantSession("t1");
-    expect(readSession(o)).toEqual({ tenantId: "t1" }); expect(readConsultantSession(c)).toEqual({ tenantId: "t1" });
+    expect(readSession(o)).toEqual({ tenantId: "t1", epoch: 1 }); expect(readConsultantSession(c)).toEqual({ tenantId: "t1" });
     expect(readSession(c)).toBeNull(); expect(readConsultantSession(o)).toBeNull();
     expect(readConsultantSession(c.slice(0, -2) + "xx")).toBeNull(); expect(readConsultantSession(undefined)).toBeNull();
   });
