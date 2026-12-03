@@ -8,6 +8,8 @@ import { countClientData } from "@/lib/reset-data";
 import { getOwnerEmail } from "@/lib/owner-alerts";
 import { botUsername, ensureOwnerLinkCode, getOwnerChannels } from "@/lib/telegram";
 import { getProfile, TONES } from "@/lib/tenant-profile";
+import { getAccount } from "@/lib/owner-accounts";
+import SecurityPanel from "./SecurityPanel";
 export const dynamic = "force-dynamic";
 
 const fmt = (iso: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Dublin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -24,6 +26,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         const hist = await policyHistory(db, t.id, 20);
         const ownerEmail = await getOwnerEmail(db, t.id), oc = await getOwnerChannels(db, t.id), bot = await botUsername(db, t.id), linkCode = bot && !oc.telegram_chat_id ? await ensureOwnerLinkCode(db, t.id) : null;
         const cd = await countClientData(db, t.id);
+        const acc = await getAccount(db, t.id);
         const svcs = await rows<{ id: string; title_i18n: Record<string, string> | string }>(db, "SELECT id,title_i18n FROM services WHERE tenant_id=?1 AND active=1 ORDER BY title_i18n", [t.id]);
         const perSvc = await getServiceRebook(db, t.id);
         const bufs = await rows<{ buffer_min: number; n: number }>(db, "SELECT buffer_min, COUNT(*) AS n FROM services WHERE tenant_id=?1 AND active=1 GROUP BY buffer_min", [t.id]);
@@ -133,6 +136,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <ul className="sched-list">{hist.map((h, i) => <li key={i}><span><b>{POLICY_DEFS[h.key as keyof typeof POLICY_DEFS]?.label ?? h.key}</b>: {fmtVal(h.key, h.value)} (версия {h.version})</span><span>{fmt(h.created_at)}</span></li>)}</ul>
             )}
           </section>
+          <SecurityPanel mfaOn={!!acc?.totp_enabled} />
         </>);
       }}
     </OwnerShell>

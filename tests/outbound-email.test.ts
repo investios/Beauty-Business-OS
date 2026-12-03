@@ -48,10 +48,29 @@ describe("отправка через Resend: четыре замка", () => {
     const c = await setup(); await open(c, { OUTBOUND_TEST_ALLOWLIST: "other@example.com", OUTBOUND_ALLOW_CONSENTED: "true" }); const f = okFetch();
     const r = await run(c); expect(r.sent).toBeGreaterThanOrEqual(1); expect(f).toHaveBeenCalled();
   });
-  it("Resend отвечает ошибкой: failed, а не sent", async () => {
-    const c = await setup(); await open(c); vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 500 }));
+  it("Resend: постоянная ошибка (422) сразу failed, а не sent", async () => {
+    const c = await setup(); await open(c); vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 422 }));
     const r = await run(c);
     expect(r.sent).toBe(0); expect(r.failed).toBeGreaterThanOrEqual(1);
+  });
+  it("Resend: временный сбой (500) ждёт и повторяется, затем после 5 попыток failed", async () => {
+    const c = await setup(); await open(c); const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 500 }));
+    const v = await visit(c); const base = new Date(v.end).getTime() + 2 * 86400000;
+    let last = await runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(base), send: true });
+    expect(last.sent).toBe(0); expect(last.failed).toBe(0); expect(last.waiting).toBeGreaterThanOrEqual(1);
+    const calls1 = f.mock.calls.length;
+    const same = await runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(base) + 1000, send: true }); // пауза ещё не прошла: не отправляем повторно
+    expect(f.mock.calls.length).toBe(calls1); expect(same.sent).toBe(0);
+    for (let i = 1; i <= 5; i++) last = await runLifecycle(c.db, c.tenantId, { nowMs: noonAfter(base) + i * 40 * 60_000, send: true });
+    expect(last.failed + (await c.db.all("SELECT 1 FROM notifications WHERE status='failed'")).length).toBeGreaterThanOrEqual(1);
+  });
+  it("Resend: временный сбой, затем успех — письмо отправлено один раз", async () => {
+    const c = await setup(); await open(c);
+    let down = true; const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => down ? new Response("{}", { status: 503 }) : new Response(JSON.stringify({ id: "em_1" }), { status: 200 }));
+    const v = await visit(c); const base = noonAfter(new Date(v.end).getTime() + 2 * 86400000);
+    const a = await runLifecycle(c.db, c.tenantId, { nowMs: base, send: true }); expect(a.waiting).toBeGreaterThanOrEqual(1); expect(a.failed).toBe(0);
+    down = false; const b = await runLifecycle(c.db, c.tenantId, { nowMs: base + 5 * 60_000, send: true }); expect(b.sent).toBeGreaterThanOrEqual(1);
+    expect(f).toHaveBeenCalled();
   });
   it("ответ 200 без id не считается отправленным", async () => {
     const c = await setup(); await open(c); vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));

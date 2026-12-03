@@ -39,7 +39,7 @@ export class TelegramTransport implements MessageTransport {
     const r = await this.call("sendMessage", { chat_id: m.to, text: clip(text), disable_web_page_preview: true, ...(rows.length ? { reply_markup: { inline_keyboard: rows } } : {}) });
     if (r.ok) return { status: "sent", transport: this.name, providerId: String(r.result?.message_id ?? "") };
     if (r.error_code === 403) await this.db.run("UPDATE channel_identities SET blocked=1,updated_at=?3 WHERE tenant_id=?1 AND channel='telegram' AND external_id=?2", [m.tenantId, m.to, nowIso()]);
-    return { status: "failed", transport: this.name, error: r.error_code === 403 ? "blocked_by_user" : (r.description ?? "telegram_error") };
+    return { status: "failed", transport: this.name, error: r.error_code === 403 ? "blocked_by_user" : r.error_code === 429 ? "telegram_429" : (r.error_code && r.error_code >= 500) ? `telegram_${r.error_code}` : (r.description ?? "telegram_error") };
   }
 }
 export async function telegramTransportFor(db: Db, tenantId: string): Promise<MessageTransport> {
