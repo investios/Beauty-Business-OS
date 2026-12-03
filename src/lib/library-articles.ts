@@ -10,7 +10,7 @@ const TRACTION = { title: "Traction alopecia: the root of the problem", publishe
 
 export const ARTICLES: Article[] = [
   {
-    slug: "why-hair-falls-out", cat: "trichology", status: "draft", ownerReviewed: false, updated: "2026-11-11", minutes: 4, hub: "trichology",
+    slug: "why-hair-falls-out", cat: "trichology", status: "approved", ownerReviewed: true, updated: "2026-11-11", minutes: 4, hub: "trichology",
     keywords: {
       ru: ["почему выпада", "причины выпадения", "выпадение волос", "выпадают волосы", "причины облысения", "истончение волос"],
       en: ["why does hair fall", "hair fall", "hair loss", "causes of hair loss", "thinning hair"],
@@ -103,7 +103,7 @@ export const ARTICLES: Article[] = [
     },
   },
   {
-    slug: "normal-shedding-when-to-seek-advice", cat: "trichology", status: "draft", ownerReviewed: false, updated: "2026-11-11", minutes: 3, hub: "trichology",
+    slug: "normal-shedding-when-to-seek-advice", cat: "trichology", status: "approved", ownerReviewed: true, updated: "2026-11-11", minutes: 3, hub: "trichology",
     keywords: {
       ru: ["норма выпадения", "сколько волос", "нормально ли выпадение", "после стресса", "после болезни", "много волос на расчёске", "волос на расческе"],
       en: ["how many hairs", "is shedding normal", "normal shedding", "after stress", "hair on my brush"],
@@ -190,7 +190,7 @@ export const ARTICLES: Article[] = [
     },
   },
   {
-    slug: "can-extensions-damage-your-hair", cat: "extensions", status: "draft", ownerReviewed: false, updated: "2026-11-11", minutes: 4, hub: "extensions",
+    slug: "can-extensions-damage-your-hair", cat: "extensions", status: "approved", ownerReviewed: true, updated: "2026-11-11", minutes: 4, hub: "extensions",
     keywords: {
       ru: ["навредить", "вредно ли наращивание", "вред наращивани", "тракц", "повредит наращивание", "портит ли наращивание", "наращивание вредит", "натяжение волос"],
       en: ["damage natural hair", "extensions damage", "are extensions bad", "traction", "extensions harm", "bad for my hair"],

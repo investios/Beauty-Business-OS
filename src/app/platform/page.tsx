@@ -8,10 +8,11 @@ import { usageSummary, usd } from "@/lib/ai-cost";
 import { runConsultantEval, saveOutboundAction } from "./actions";
 import { getOutbound, liveSendRequested } from "@/lib/transport";
 import { EVAL_BATCH, EVAL_CASES, evalResults } from "@/lib/consultant-eval";
+import { funnel, journey, unsubscribes } from "@/lib/funnel";
 import PlatformLogout from "./Logout";
 export const dynamic = "force-dynamic";
 
-const TABS = [["overview", "Обзор"], ["dialogs", "Диалоги"], ["problems", "Жалобы и передачи"], ["services", "Услуги"], ["ai", "ИИ"], ["cost", "Расходы ИИ"], ["eval", "Проверка консультанта"], ["settings", "Настройки и задачи"], ["access", "Журнал доступа"]] as const;
+const TABS = [["overview", "Обзор"], ["dialogs", "Диалоги"], ["problems", "Жалобы и передачи"], ["marketing", "Маркетинг и путь клиента"], ["services", "Услуги"], ["ai", "ИИ"], ["cost", "Расходы ИИ"], ["eval", "Проверка консультанта"], ["settings", "Настройки и задачи"], ["access", "Журнал доступа"]] as const;
 const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
 const fmt = (iso: string) => formatLocal(new Date(iso).getTime(), "ru");
 const title = (j: string) => { try { return (JSON.parse(j) as Record<string, string>).ru ?? j; } catch { return j; } };
@@ -44,7 +45,9 @@ export default async function Platform({ searchParams }: { searchParams: Promise
           </form>
           <p style={{ marginTop: 12, marginBottom: 0 }}>
             <a className="btn" href={dl("report")}>Скачать полный отчёт (JSON)</a>{" "}
-            <a className="btn" href={dl("conversations")}>Скачать диалоги (CSV)</a>
+            <a className="btn" href={dl("conversations")}>Скачать диалоги (CSV)</a>{" "}
+            <a className="btn" href={dl("journey")}>Скачать путь клиента (CSV)</a>{" "}
+            <a className="btn btn-primary" href={dl("all")}>Скачать все данные для аудита (JSON)</a>
           </p>
         </section>
         <nav aria-label="Разделы" style={{ marginBottom: 16, display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -53,6 +56,7 @@ export default async function Platform({ searchParams }: { searchParams: Promise
         {tab === "overview" && <Overview db={db} id={t.id} days={days} />}
         {tab === "dialogs" && <Dialogs db={db} id={t.id} days={days} />}
         {tab === "problems" && <Problems db={db} id={t.id} days={days} />}
+        {tab === "marketing" && <Marketing db={db} id={t.id} days={days} />}
         {tab === "services" && <Services db={db} id={t.id} days={days} />}
         {tab === "ai" && <Ai db={db} id={t.id} days={days} />}
         {tab === "cost" && <Cost db={db} id={t.id} days={days} mk={Math.min(1000, Math.max(0, Number(sp.mk) || 0))} fx={Number(sp.fx) > 0 ? Number(sp.fx) : 0.86} tab={tab} />}
@@ -255,6 +259,31 @@ async function Eval({ db, id, days, m }: P) {
           </>
         )}
         {runs.length > 1 && <p className="hint">Прошлые прогоны сохранены и входят в полный отчёт (JSON).</p>}
+      </section>
+    </>
+  );
+}
+
+async function Marketing({ db, id, days }: P) {
+  const [f, ev, un] = await Promise.all([funnel(db, id, days!), journey(db, id, days!, 200), unsubscribes(db, id, days!)]);
+  const max = Math.max(1, ...f.map((x) => x.count));
+  return (
+    <>
+      <section className="panel"><h2>Воронка за {days} дней</h2>
+        <p className="hint">Считаются люди, а не сообщения. Процент показывает, сколько дошло от предыдущего шага.</p>
+        <div style={{ display: "grid", gap: 8 }}>{f.map((x) => (
+          <div key={x.key}><div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{x.label}</span><b>{x.count}{x.pctOfPrev === null ? "" : ` · ${x.pctOfPrev}%`}</b></div>
+            <div aria-hidden="true" style={{ height: 8, background: "#0001", borderRadius: 4 }}><div style={{ height: 8, width: `${Math.round((x.count / max) * 100)}%`, background: "currentColor", borderRadius: 4, opacity: 0.7 }} /></div></div>
+        ))}</div>
+      </section>
+      <section className="panel"><h2>Отписки и стоп-лист: {un.length}</h2>
+        {un.length === 0 ? <p>За период никто не отписывался.</p> : <div style={{ overflowX: "auto" }}><table className="table"><thead><tr><th>Когда</th><th>Контакт</th><th>Причина</th><th>Что отключено</th></tr></thead><tbody>
+          {un.map((u, i) => <tr key={i}><td>{fmt(u.at)}</td><td>{u.contact}</td><td>{u.reason}</td><td>{u.scope === "all" ? "всё" : "предложения"}</td></tr>)}</tbody></table></div>}
+      </section>
+      <section className="panel"><h2>Хронология: последние {ev.length} событий</h2>
+        <p className="hint">Полная хронология с временем каждого шага скачивается в CSV. Кнопки выгрузки наверху.</p>
+        <div style={{ overflowX: "auto" }}><table className="table"><thead><tr><th>Когда</th><th>Клиент</th><th>Событие</th><th>Подробности</th></tr></thead><tbody>
+          {ev.map((e, i) => <tr key={i}><td style={{ whiteSpace: "nowrap" }}>{fmt(e.at)}</td><td>{e.client}</td><td>{e.event}</td><td style={{ overflowWrap: "anywhere" }}>{e.detail}</td></tr>)}</tbody></table></div>
       </section>
     </>
   );

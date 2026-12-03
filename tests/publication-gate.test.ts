@@ -1,9 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { ARTICLES, getArticle, publicArticles, matchArticle, isPublished } from "../src/lib/library";
 import { buildSystemPrompt } from "../src/lib/llm";
 
 describe("R0-01 ворота публикации", () => {
-  const draft = ARTICLES.find((a) => a.status === "draft");
+  // все статьи утверждены владельцем 3 декабря; для проверки ворот временно делаем одну черновиком
+  const saved = ARTICLES.map((a) => a.status);
+  beforeAll(() => { ARTICLES[0].status = "draft"; });
+  afterAll(() => { ARTICLES.forEach((a, i) => { a.status = saved[i]; }); });
+  const draft = ARTICLES[0];
   it("черновик недоступен без предпросмотра, доступен владельцу", () => {
     expect(draft).toBeTruthy();
     expect(getArticle(draft!.slug)).toBeUndefined();
@@ -20,7 +24,7 @@ describe("R0-01 ворота публикации", () => {
     }
   });
   it("утверждённая статья появляется везде", () => {
-    const a = { ...ARTICLES[0], status: "approved" as const };
+    const a = { ...ARTICLES[1], status: "approved" as const };
     expect(isPublished(a)).toBe(true);
   });
 });
