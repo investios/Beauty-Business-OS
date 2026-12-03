@@ -8,6 +8,7 @@ import type { Loc } from "./i18n";
 import { IS_MARKETING, PREVIEW_LINK, render, type MsgKind } from "./lifecycle-templates";
 import { isSuppressed } from "./suppression";
 import { unsubscribeUrl, UNSUB_FOOTER } from "./unsubscribe";
+import { gateTransport } from "./outbound-gate";
 import { claimSend, deferSend, isTransientError, MAX_ATTEMPTS } from "./send-lease";
 import { recordDelivery } from "./delivery";
 import { formatLocal, localParts, zonedToUtc, addLocalDays } from "./tz";
@@ -117,9 +118,10 @@ export async function runLifecycle(db: Db, tenantId: string, o: RunOpts): Promis
     const code = j.kind === "referral_invite" ? await referralCode(db, tenantId, c.client_id) : null;
     if (j.kind === "referral_invite" && !code) { await finish("cancelled", "skipped", { reason: "no_referral_code" }); continue; }
     const preview = render(j.kind, loc, { ...base, manageUrl: PREVIEW_LINK, refUrl: "[личная ссылка]", bookUrl: "[ссылка на запись]" }, seed);
-    const tf = !o.send ? { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined }
+    const tf0 = !o.send ? { transport: new MockTransport("preview_run") as MessageTransport, from: undefined, replyTo: undefined }
       : route.channel === "telegram" ? { transport: await telegramTransportFor(db, tenantId), from: undefined, replyTo: undefined }
       : await getTransportFor(db, tenantId, route.to);
+    const tf = await gateTransport(db, tenantId, route.channel, route.to, tf0);
     const real = tf.transport.name === "resend" || tf.transport.name === "telegram" ? render(j.kind, loc, { ...base, manageUrl: `${SITE_URL}/${loc}/manage/${j.appointment_id}?token=${c.manage_token}`, refUrl: `${SITE_URL}/${loc}?ref=${code ?? ""}` }, seed) : preview;
     const unsub = IS_MARKETING[j.kind] && route.channel === "email" && tf.transport.name === "resend" ? unsubscribeUrl(tenantId, route.to) : undefined;
     // R0-05: занимаем задачу до отправки (параллельный запуск её пропустит); при временном сбое ждём и повторяем с тем же ключом
