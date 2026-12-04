@@ -205,7 +205,7 @@ export default function BookingFlow({ locale, d, services, initialSlug, mode = "
           <p className="summary">{svc.title} · {dayFmt(locale, slot.startUtc).full}</p>
           <div className="field"><label htmlFor="n">{d.name}</label><input id="n" required autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={100} /></div>
           <div className="field"><label htmlFor="c">{d.contact}</label><input id="c" required autoComplete="email" inputMode="email" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} maxLength={120} /></div>
-          <label className="check"><input type="checkbox" checked={form.service} onChange={(e) => setForm({ ...form, service: e.target.checked })} /><span>{d.consentService}</span></label>
+          <label className="check"><input type="checkbox" checked={form.service} onChange={(e) => setForm({ ...form, service: e.target.checked })} /><span>{d.consentService} (<a href={`/${locale}/privacy`} target="_blank" rel="noopener">{d.consentPolicy}</a>)</span></label>
           <label className="check"><input type="checkbox" checked={form.marketing} onChange={(e) => setForm({ ...form, marketing: e.target.checked })} /><span>{d.consentMarketing}</span></label>
           <div className="row">
             <button className="btn btn-secondary" type="button" onClick={() => setStep(2)}>{d.back}</button>

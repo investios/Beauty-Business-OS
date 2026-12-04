@@ -65,6 +65,7 @@ const dict = {
   name: { en: "Your name", ru: "Ваше имя", uk: "Ваше ім'я" },
   contact: { en: "Phone or email", ru: "Телефон или почта", uk: "Телефон або пошта" },
   consentService: { en: "I agree that my name and contact are used to handle this booking", ru: "Согласен(на), что имя и контакт используются для этой записи", uk: "Погоджуюсь, що ім'я та контакт використовуються для цього запису" },
+  consentPolicy: { en: "Privacy policy", ru: "Политика конфиденциальности", uk: "Політика конфіденційності" },
   consentMarketing: { en: "I would also like occasional offers (optional)", ru: "Также хочу получать редкие предложения (необязательно)", uk: "Також хочу отримувати рідкісні пропозиції (необов'язково)" },
   confirmBtn: { en: "Confirm booking", ru: "Подтвердить запись", uk: "Підтвердити запис" },
   back: { en: "Back", ru: "Назад", uk: "Назад" },

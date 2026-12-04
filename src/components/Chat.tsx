@@ -235,7 +235,7 @@ export default function Chat({ locale, d }: { locale: "en" | "ru" | "uk"; d: Dic
             <b>{pick.label}</b>
             <input type="text" required placeholder={d.name} aria-label={d.name} autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <input type="text" required placeholder={d.contact} aria-label={d.contact} autoComplete="email" inputMode="email" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
-            <label className="check"><input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /><span>{d.consentService}</span></label>
+            <label className="check"><input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /><span>{d.consentService} (<a href={`/${locale}/privacy`} target="_blank" rel="noopener">{d.consentPolicy}</a>)</span></label>
             <label className="check"><input type="checkbox" checked={form.marketing} onChange={(e) => setForm({ ...form, marketing: e.target.checked })} /><span>{d.consentMarketing}</span></label>
             <div className="row" style={{ marginTop: 0 }}>
               <button className="btn btn-primary btn-sm" disabled={busy || !form.consent} type="submit">{busy ? d.saving : d.confirmBtn}</button>
